@@ -1097,7 +1097,3 @@ Don't have a guide because you will pay more attention to the next questions ins
 - A crise como modo de governo - Vladimir Safatle
 - Database Internals - A Deep Dive Into How Distributed Data Systems Work
 - The Art of Doing Science and Engineering
-- Matemática Básica - V. H. S. Lins
-- [Física (GREF: Mecânica, Óptica e Eletromagnetismo) - EDUSP](https://www.edusp.com.br/loja/colecoes/30/gref)
-- Equações com Derivadas Parciais - Renato Belinelo Bortolatto (EDUSP)
-- Introdução à Mecânica Clássica - Artur O. Lopes (EDUSP)
