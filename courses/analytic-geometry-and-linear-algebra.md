@@ -6,6 +6,7 @@ Where to find the content:
 - [Linear Algebra 1 — Escola Politécnica da USP](https://www.youtube.com/playlist?list=PLIEzh1OveCVczEZAjhVIVd7Qs-X8ILgnI), in Portuguese
 - [Essence of Linear Algebra — 3Blue1Brown](https://www.youtube.com/playlist?list=PLZHQObOWTQDPD3MizzM2xVFitgF8hE_ab)
 - [Linear Algebra — DIBEOS](https://www.youtube.com/playlist?list=PLJSvriS_WDruxILw87994IUWw2ASdw0am)
+- [Linear Algebra — Uai Física](https://canal.uaifisica.com.br/algebra-linear), in Portuguese
 - [Tudo Que Você Precisa Para Não Reprovar Em Álgebra Linear — Corre de PhD](https://www.youtube.com/watch?v=vRp7cnFKoac), in Portuguese
 
 ## Prerequisites

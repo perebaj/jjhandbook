@@ -11,3 +11,8 @@ Core textbooks for building intuition from first principles — basic mathematic
   - Electromagnetism (*Eletromagnetismo*)
 - *Equações com Derivadas Parciais* (Partial Differential Equations) — **Renato Belinelo Bortolatto**, EDUSP
 - *Introdução à Mecânica Clássica* (Introduction to Classical Mechanics) — **Artur O. Lopes**, EDUSP
+
+## Courses
+
+- [Electromagnetism 1 (Physics 3) — Uai Física](https://canal.uaifisica.com.br/eletromagnetismo-1), in Portuguese
+- [Uai Física — Full Course Catalog](https://canal.uaifisica.com.br/cursos), in Portuguese
