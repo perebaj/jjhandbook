@@ -31,9 +31,10 @@ Foco em começar rápido sem imobilizar R$ 4k+ em osciloscópio no dia 1.
 | Ferro de solda | **Pinecil V2** + fonte USB-C PD 65 W | R$ 250 – 400 | [Pine64](https://pine64.com/) / AliExpress / ML | THT e SMD; adicionar estação T12 depois para fios grossos / XT60. |
 | Multímetro | **UNI-T UT61E+** (True RMS, 22.000 contagens) | R$ 450 – 650 | Lojas BR / ML | Precisão excelente para polarização de transistores, continuidade e trilhos de alimentação. |
 | Fonte de bancada | **Wanptek 30 V / 10 A** (DPS3010U / TPS3010) | R$ 350 – 600 | [Proesi](https://proesi.com.br/) / ML / KaBuM | Limitação de corrente salva placas no primeiro energizamento. |
+| Impressora 3D | **Bambu Lab A1 mini** + filamento PLA/PETG | R$ 2.100 – 2.500 | Loja oficial BR / ML | Essencial desde o início: gabinetes (RFID, Sweep Kit, Laser Surround), suportes de câmera/lente (Star-Tracker, Multispectral) e peças de robótica. |
 | Consumíveis de solda | Estanho, fluxo, malha dessoldadora, pinça ESD, fios silicone, termo-retrátil, exaustor | R$ 250 – 400 | [Proesi](https://proesi.com.br/) / [Usinainfo](https://www.usinainfo.com.br/) | Comprar uma vez e repor conforme uso. |
 
-**Subtotal Fase 1 (entrada):** ~**R$ 1.375 – 2.175**
+**Subtotal Fase 1 (entrada):** ~**R$ 3.475 – 4.675**
 
 ---
 
@@ -67,11 +68,10 @@ Comprar apenas quando o projeto seguinte bater no limite da bancada inicial:
 | Fonte alta potência | **Riden RD6018** (60 V / 18 A) — kit completo | R$ 1.100 – 1.600 | Para **Class D 48 V** e **BLDC Controller** (adicionar resistor de freio para regeneração). |
 | Sonda diferencial | **Micsig DP750-100** | R$ 1.300 – 1.700 | Obrigatória antes de medir gate-drive high-side ou saídas BTL com osciloscópio aterrado. |
 | VNA (RF 1–6 GHz) | **LiteVNA-64** + cabos SMA | R$ 1.100 – 1.500 | Para **Geometric RF Filter** e antenas UHF. |
-| Impressora 3D | **Bambu Lab A1 mini** | R$ 2.100 – 2.500 | Suportes, gabinetes, braços de pêndulo e peças de robótica. |
 
 ---
 
 ## Resumo de desembolso imediato
 
-- **Fase 1 (Bancada Essencial) + Mini-Almoxarifado completo:** ~**R$ 1.630 – 2.625**
-- **Com upgrade imediato para osciloscópio portátil (ZOYI ZT-703S):** ~**R$ 2.100 – 3.450**
+- **Fase 1 (Bancada Essencial + Bambu A1 mini) + Mini-Almoxarifado completo:** ~**R$ 3.730 – 5.125**
+- **Com upgrade imediato para osciloscópio portátil (ZOYI ZT-703S):** ~**R$ 4.180 – 5.975**
