@@ -47,9 +47,9 @@
     \vspace{0.35em}
     \noindent{\color{ollyforest}\rule{\textwidth}{1.2pt}}\par
     \vspace{0.85em}
-    {\fontsize{21}{25}\selectfont\bfseries\textcolor{ollyforest}{Detectando fluxos OTLP duplicados em voo}\par}
+    {\fontsize{21}{25}\selectfont\bfseries\textcolor{ollyforest}{Detectando telemetria duplicada em voo}\par}
     \vspace{0.35em}
-    {\fontsize{13}{16}\selectfont\bfseries\textcolor{ollysprout}{HyperLogLog, mapas em Go e dois estouros de mem\'oria em produ\c{c}\~ao}\par}
+    {\fontsize{13}{16}\selectfont\bfseries\textcolor{ollysprout}{Detec\c{c}\~ao em fluxo com mem\'oria limitada}\par}
     \vspace{0.55em}
     {\normalsize\itshape\textcolor{ollymuted}{Uma configura\c{c}\~ao errada nos OpenTelemetry Collectors pode enviar a mesma telemetria v\'arias vezes pela rede, multiplicando a conta sem trazer nenhuma informa\c{c}\~ao nova. Consultar o banco de dados depois que os dados j\'a foram gravados n\~ao suporta essa conta em escala. Levar a detec\c{c}\~ao para o fluxo ao vivo em Go resolve a matem\'atica --- at\'e que dezenas de milhares de servi\c{c}os ativos, o custo oculto de mapas em Go e ondas de despejo de mem\'oria imponham duas li\c{c}\~oes duras em produ\c{c}\~ao.}\par}
     \vspace{0.65em}

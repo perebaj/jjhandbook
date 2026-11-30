@@ -1,6 +1,6 @@
-# Catching Duplicate OTLP Streams in Flight
+# Detecting Duplicate Telemetry in Flight
 
-**HyperLogLog, Go Maps, and Two Out-of-Memory Incidents**
+**Streaming Duplicate Detection Under Bounded Memory**
 
 *By Jonathan Silva · November 30, 2026 · FOSDEM 2027 — Monitoring & Observability*
 

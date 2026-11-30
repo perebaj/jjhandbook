@@ -1,6 +1,6 @@
-# Detectando fluxos OTLP duplicados em voo
+# Detectando telemetria duplicada em voo
 
-**HyperLogLog, mapas em Go e dois estouros de memória em produção**
+**Detecção em fluxo com memória limitada**
 
 *Por Jonathan Silva · 30 de novembro de 2026 · FOSDEM 2027 — Monitoring & Observability*
 

@@ -9,11 +9,11 @@
 
 ## Proposal Title
 
-Catching Duplicate OTLP Streams in Flight: HyperLogLog, Go Maps, and Two Production OOMs
+Detecting Duplicate Telemetry in Flight
 
 ## Abstract
 
-A misconfigured OpenTelemetry Collector setup can quietly send the exact same span, log, or metric point multiple times over the network, multiplying your observability bill with zero new information. Querying your database after the data lands cannot catch this at scale, because exact distinct counts grow with every row ingested. This talk shows how we moved duplicate-stream detection onto the live ingest stream in Go using HyperLogLog and bounded exact maps—and walks through the two production out-of-memory incidents that forced us to rethink memory caps, eviction hysteresis, and hot-path hashing.
+A misconfigured OpenTelemetry Collector setup can quietly send the exact same span, log, or metric point multiple times over the network, multiplying ingest volume, storage, and query load with zero new information. Querying a database after the data lands cannot catch this at scale, because exact distinct counts grow with every row ingested. This talk shows how we moved duplicate-stream detection onto the live ingest stream in Go using HyperLogLog and bounded exact maps—and walks through the two production out-of-memory incidents that forced us to rethink memory caps, eviction hysteresis, and hot-path hashing.
 
 ## Description
 
@@ -28,7 +28,7 @@ You will leave with a vendor-neutral blueprint for detecting duplicate OTLP stre
 - Speaker context: I designed, benchmarked, and operated this streaming OTLP duplicate-detection engine in Go in production, and debugged both memory incidents covered in the talk.
 - Strictly vendor-neutral: 100% open-source stack (OpenTelemetry Collector, OTLP, NATS, and Go) for both production detection and reproducible load tests. No product pitch; anyone running OpenTelemetry Collectors can apply the design and checklists directly.
 - Planned pacing (25 min + 5 min Q&A):
-  - 00–03 min: The invisible multiplied bill (network duplicates vs. log storms)
+  - 00–03 min: The invisible duplicate stream (network duplicates vs. log storms)
   - 03–06 min: Why a database `COUNT(DISTINCT)` can't do it at scale, and the streaming math (3-sigma bound)
   - 06–12 min: OTLP record identity (canonical ordering, timestamps, collector self-stamp exclusion)
   - 12–19 min: Two production memory incidents (86k long-tail Go maps OOM + 0.7s spill thrash and fixes)

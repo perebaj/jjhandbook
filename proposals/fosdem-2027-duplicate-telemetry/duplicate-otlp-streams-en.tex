@@ -47,9 +47,9 @@
     \vspace{0.35em}
     \noindent{\color{ollyforest}\rule{\textwidth}{1.2pt}}\par
     \vspace{0.85em}
-    {\fontsize{21}{25}\selectfont\bfseries\textcolor{ollyforest}{Catching Duplicate OTLP Streams in Flight}\par}
+    {\fontsize{21}{25}\selectfont\bfseries\textcolor{ollyforest}{Detecting Duplicate Telemetry in Flight}\par}
     \vspace{0.35em}
-    {\fontsize{13}{16}\selectfont\bfseries\textcolor{ollysprout}{HyperLogLog, Go Maps, and Two Out-of-Memory Incidents}\par}
+    {\fontsize{13}{16}\selectfont\bfseries\textcolor{ollysprout}{Streaming Duplicate Detection Under Bounded Memory}\par}
     \vspace{0.55em}
     {\normalsize\itshape\textcolor{ollymuted}{A misconfigured OpenTelemetry Collector setup can quietly send the same telemetry multiple times over the network, multiplying your bill with zero new information. Querying your database after the data is stored cannot catch this at scale. Moving detection onto the live stream in Go solves the math---until tens of thousands of active services, hidden Go map memory costs, and waves of forced evictions teach two hard production lessons.}\par}
     \vspace{0.65em}
