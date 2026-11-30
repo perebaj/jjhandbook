@@ -1,0 +1,198 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=1.65cm,top=1.95cm,bottom=1.9cm,columnsep=0.68cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage[colorlinks=true,linkcolor=ollyforest,urlcolor=ollysprout,citecolor=ollysprout]{hyperref}
+
+% Editorial palette adapted for print / journal layout
+\definecolor{ollyforest}{HTML}{00280E}
+\definecolor{ollysprout}{HTML}{0B7A33}
+\definecolor{ollyrule}{HTML}{C7D3C9}
+\definecolor{ollymuted}{HTML}{4A594E}
+
+\captionsetup{font={footnotesize},labelfont={bf,color=ollyforest}}
+
+% Scientific-journal style header and footer
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\textcolor{ollyforest}{\textbf{CULTIVAR}} \,\textcolor{ollymuted}{|\, ENGINEERING NOTEBOOKS}}
+\fancyhead[R]{\footnotesize\textcolor{ollymuted}{Jonathan Silva \,$\cdot$\, November 2026}}
+\fancyfoot[C]{\footnotesize\textcolor{ollymuted}{\thepage}}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{ollyrule}\leaders\hrule height \headrulewidth\hfill}}
+
+% Section formatting (Nature / journal style)
+\titleformat{\section}
+  {\large\bfseries\color{ollyforest}}
+  {\Roman{section}.}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.15em}{0.42em}
+
+\begin{document}
+\thispagestyle{plain}
+
+\twocolumn[
+  \begin{@twocolumnfalse}
+    \noindent{\small\bfseries\textcolor{ollyforest}{CULTIVAR}} {\footnotesize\textcolor{ollymuted}{\,$\cdot$\, Engineering Notebooks \hfill FOSDEM 2027 $\cdot$ Monitoring \& Observability $\cdot$ November 30, 2026}}\par
+    \vspace{0.35em}
+    \noindent{\color{ollyforest}\rule{\textwidth}{1.2pt}}\par
+    \vspace{0.85em}
+    {\fontsize{21}{25}\selectfont\bfseries\textcolor{ollyforest}{Catching Duplicate OTLP Streams in Flight}\par}
+    \vspace{0.35em}
+    {\fontsize{13}{16}\selectfont\bfseries\textcolor{ollysprout}{HyperLogLog, Go Maps, and Two Production OOMs}\par}
+    \vspace{0.55em}
+    {\normalsize\itshape\textcolor{ollymuted}{A misconfigured OpenTelemetry Collector topology can quietly multiply telemetry ingest by 2$\times$ to 6$\times$ with zero new signal. Post-hoc queries in an analytical database cannot catch it at scale. Moving detection onto the ingest stream in Go solves the math---until real key cardinality, Go map overhead, and sketch spill storms teach two hard production lessons.}\par}
+    \vspace{0.65em}
+    {\small\textbf{\textcolor{ollyforest}{By Jonathan Silva}} \textcolor{ollymuted}{\,$\cdot$\, November 30, 2026}}\par
+    \vspace{0.75em}
+    \noindent{\color{ollyrule}\rule{\textwidth}{0.6pt}}\par
+    \vspace{1.1em}
+  \end{@twocolumnfalse}
+]
+
+\noindent Most conversations about observability cost focus on sampling, log verbosity, or high-cardinality metric labels. Yet one of the most expensive failure modes in an OpenTelemetry (OTLP) pipeline is far more mundane: \textbf{transport-level duplication}. The exact same span, log record, or metric datapoint---carrying the same event timestamp---is delivered two, three, or six times over the wire.
+
+The culprits are familiar to anyone operating Collector fleets in Kubernetes: multiple replicas scraping the same target without leader election, a leftover exporter forgotten after a backend migration, or an agent-to-gateway topology fanning out across two export paths. In one real deployment that motivated this work, the measured duplication factor reached \textbf{5.87$\times$}: nearly six times the ingest bill, storage footprint, and query load for zero additional information.
+
+Transport duplication is easy to confuse with a \emph{log storm}, where an application emits the same message body thousands of times at different timestamps. In calibration captures, full-identity transport duplicates accounted for $0.03\%$ of an hour of traffic, whereas repeated log content at distinct timestamps accounted for $13\%$. The two phenomena have different root causes and different fixes: one is an application bug, the other is a pipeline topology bug. Catching the topology bug without drowning in memory requires rethinking where and how uniqueness is measured (Table~\ref{tab:evolution}).
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.28}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}p{3.8cm} >{\raggedright\arraybackslash}X @{}}
+\toprule
+Design Stage & State Complexity & Failure Mode Hit & Resulting Architectural Change \\
+\midrule
+Post-hoc database \texttt{COUNT(DISTINCT)} & $O(N_{\text{rows}})$ per window & Analytical database OOM on hundreds of millions of rows & Abandon batch queries; move detection onto the ingest stream \\
+Streaming HLL + per-key exact sets & Bounded per key, unbounded across keys & 990~MiB heap on 1~GiB container at 86,672 long-tail keys; GC thrash & Add global exact-entry budget (5M entries) and lower per-key floor to 20k \\
+Global budget with 90\% drain watermark & Bounded globally, unstable near ceiling & Spill thrash every 0.7~s, 83 warn logs, 16~KB sketch storm, 44k backlog & Drain to 70\% hysteresis, use 4~KB ($p=12$) forced-spill sketches, rate-limit logs \\
+Memoized block hashing + struct keys & Bounded globally, $<500\,$ns/record & 30.9\% of allocs re-hashing the same resource attributes per batch & Fold resource hash once per OTLP block ($\approx 5\times$ speedup on metrics) \\
+\bottomrule
+\end{tabularx}
+\caption{Evolution of the duplicate telemetry stream detector from post-hoc analytical queries to a bounded-memory Go streaming engine.}
+\label{tab:evolution}
+\end{table*}
+
+\section{Why a Database Can't Do It}
+
+The intuitive way to detect duplicate records is to query the observability backend after ingestion: group by signal, scope, and service over a window, and compute \texttt{count() / count(DISTINCT record\_hash)}. For a small cluster, this works. At real telemetry volume, it collapses.
+
+Computing exact distinctness over full record identities requires aggregation state proportional to the number of rows in the window, $O(N_{\text{rows}})$. Across traces, logs, and metrics, a large deployment easily produces hundreds of millions of records per sample window---at baseline rates around 15.6~billion records per day ($\approx 180{,}000$ records/s aggregate, with metrics peaking near 148,000 datapoints/s). No shared analytical database can afford gigabytes of per-query hash-table memory just to answer whether an exporter was duplicated, and running the check on a weekly batch schedule delays detection by days.
+
+Moving the question onto the ingest stream flips the complexity. Every record crosses the wire once. Instead of storing records or comparing pairs, a streaming detector keeps two numbers per key $( \text{signal}, \text{scope}, \text{service} )$ over a 15-minute tumbling window:
+\begin{enumerate}
+  \item \texttt{total}: an exact integer count of eligible records.
+  \item \texttt{unique}: an estimated count of distinct record identities, maintained by a HyperLogLog (HLL) sketch~\cite{flajolet2007}.
+\end{enumerate}
+
+The duplication factor is simply $\text{total} / \text{unique}$. A factor of $1.0$ means every record carried new information; a factor of $5.87$ means each measurement was paid for nearly six times. Because measured inter-arrival skew between duplicate copies has a p99 of 23~seconds, a 15-minute tumbling window loses only about $1\%$ of copy groups across window boundaries.
+
+HyperLogLog uses $m = 2^p$ one-byte registers (16~KB at $p = 14$, relative standard error $\mathrm{RSE} \approx 1.04/\sqrt{m} \approx 0.81\%$). Because HLL error is two-sided---an underestimate in the denominator could inflate the ratio---we recover one-sided operational safety by inflating the denominator by three standard deviations:
+\begin{equation*}
+  \frac{\text{total}}{\hat{u} \times (1 + 3 \cdot \mathrm{RSE})} \ge 1.2
+\end{equation*}
+required across \textbf{two consecutive windows}. By construction, sketch error can delay a borderline finding near $1.2\times$, but it can \emph{never} fabricate a false alarm on a healthy stream.
+
+\section{Identity Is the Hardest Part}
+
+The math of $\text{total} / \text{unique}$ is straightforward; deciding \emph{when two OTLP records represent the same measurement} is where subtle bugs hide.
+
+Record identity must be a canonical hash over the \textbf{entire} record with a short, evidence-backed exclusion list---never an allowlist of hand-picked fields. Under-selecting identity fabricates duplication. In our calibration capture, stripping the entire resource block to simplify hashing created \textbf{517,000 false duplicate groups} on \texttt{k8sclusterreceiver} alone.
+
+Three rules keep identity honest:
+\begin{itemize}
+  \item \textbf{Canonical attribute order:} OTLP attribute maps carry no serialization order guarantee, and two Collectors may emit identical attributes in different order. Keys must be sorted before hashing so identity depends on content, not wire layout.
+  \item \textbf{Event timestamp stays in identity:} Only records with a positive event timestamp are eligible (measured cost: $0.023\%$ of logs, zero on metrics and traces). Keeping the timestamp ensures transport duplicates ($0.03\%$) never mix with repeated log bodies at distinct timestamps ($13\%$).
+  \item \textbf{Two layered identity profiles:} Every record is hashed under \emph{Exact} (full record, resource and timestamp included), catching gateway fan-out and duplicated exporters. Records from Collector receiver scopes (\texttt{prometheusreceiver}, \texttt{k8sclusterreceiver}) are also hashed under \emph{Minus Collector Self-Stamp}, excluding per-instance messenger keys stamped by \texttt{resourcedetection} (\texttt{host.*}, \texttt{k8s.node.*}, \texttt{os.*}).
+\end{itemize}
+
+The exclusion list is governed strictly by replay evidence: excluded keys must identify the \emph{messenger}, never the measured target. In 200 sampled scraper-fan-out duplicate groups, \texttt{host.*} and \texttt{k8s.node.*} differed in 200 of 200 groups, while \texttt{k8s.cluster.name}, \texttt{cloud.availability\_zone}, and \texttt{service.instance.id} differed in zero---so zone and cluster keys stayed in identity. Crucially, the minus-collector profile never applies to SDK-produced scopes, where \texttt{host.*} describes the application instance itself.
+
+\section{Failure 1: ``Low MBs'' Lied}
+
+Our initial design document claimed memory would stay in ``single-digit megabytes.'' That calculation only priced the HyperLogLog sketches. It missed the exact hash set.
+
+Below a per-key \texttt{volume\_floor} (originally 100,000 records per window), HLL error dominates the $1.2\times$ threshold, so low-volume keys were counted exactly in a Go \texttt{map[uint64]struct\{\}} with zero error. On paper, an 8-byte key looks cheap. In 64-bit Go, counting bucket headers and load-factor overhead, each live entry actually costs \textbf{$\approx 35$~bytes}~\cite{gomap}.
+
+Production exposed the gap immediately. Real telemetry fleets exhibit a heavy long tail: \textbf{86,672 distinct tracked keys}, thousands of which sit in the tens of thousands of records per window---large enough to hold hefty maps, small enough never to cross the 100,000-record promotion floor. Inside the first 15-minute window, \texttt{go.memory.used} climbed to \textbf{990~MiB against a 1~GiB container limit}. The garbage collector ran almost continuously trying to hold the ceiling, and processing throughput collapsed well below arrival rate.
+
+The flaw was structural: \texttt{volume\_floor} bounded one key's worst case, not the sum across keys. The fix introduced a second, deterministic ceiling: \texttt{global\_exact\_entry\_budget} (default 5,000,000 entries, $\approx 175$~MiB across all keys, windows, and profiles), paired with lowering \texttt{volume\_floor} from 100,000 to 20,000. Whenever a new entry would push the running total over budget, the engine early-spills the largest exact-set trackers into HLL sketches. Memory became bounded by configuration rather than by how many keys happened to show up.
+
+\section{Failure 2: Spill Thrash at Production Cardinality}
+
+The global budget prevented OOMs on the next rollout, but it did not hold cheaply. Late in each 15-minute window, the eviction sweep (\texttt{spillLargest}) began firing every few seconds---tracking 37, 76, 179, 455, 1,067, 2,009, 2,696, and 3,125 spilled trackers inside a single minute.
+
+Two interacting design choices caused the thrash. First, the sweep drained exact entries only down to a \textbf{90\% low-water mark}, leaving just enough headroom that sustained inflow refilled the gap in under a second. Second, every spilled tracker allocated a full $p = 14$ HyperLogLog sketch (16~KB). Spilling thousands of trackers in a burst created a secondary allocation storm, while emitting an unthrottled warning log on every sweep turned the detector itself into a log-volume hazard.
+
+Three independent changes eliminated the thrash:
+\begin{enumerate}
+  \item \textbf{Hysteresis:} Drop the drain watermark from $0.9$ to $0.7$, so each sweep buys a full minute of headroom instead of sub-second relief.
+  \item \textbf{Smaller forced-spill sketches:} Trackers evicted early by the global budget spill into $p = 12$ sketches (4~KB instead of 16~KB). The 3-sigma bound widens from $2.4\%$ to $4.8\%$, still comfortably inside the $20\%$ margin of the $1.2\times$ threshold, while cutting spill-storm memory by $4\times$.
+  \item \textbf{Rate-limited logging, unthrottled metrics:} Cap the spill warning log at one aggregated line per minute while recording every sweep in an OTel counter.
+\end{enumerate}
+
+Reproduced end-to-end on a containerized 17-minute load test crossing one window boundary (Table~\ref{tab:spill}), the fix moved the shortest gap between sweeps from 0.7~seconds to over a minute and eliminated a 44,231-message consumer backlog.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\columnwidth}{@{} >{\raggedright\arraybackslash}X r r @{}}
+\toprule
+17-min Load-Test Metric & Before & After \\
+\midrule
+Drain watermark / forced HLL & 0.9 / $p=14$ & 0.7 / $p=12$ \\
+Early-spill warn log lines & 83 & 9 \\
+Shortest gap between sweeps & 0.7~s & 60.1~s \\
+Peak container memory (2~GiB) & 2,048~MiB (100\%) & 1,789~MiB (87\%) \\
+Pending backlog at stop & 44,231 msgs & 0 msgs \\
+\bottomrule
+\end{tabularx}
+\caption{Spill-thrash before/after numbers on a containerized 17-minute load test at 1$\times$ production rate.}
+\label{tab:spill}
+\end{table}
+
+\section{Hot-Path Go Perf and Honest Limits}
+
+Once memory was bounded, CPU became the bottleneck under our $2\,\mu\text{s}$/record budget. Profiling under production-shaped batches (1,700 metric datapoints per message sharing 14 resource attributes) showed $30.9\%$ of allocations and $21\%$ of CPU spent re-folding the exact same resource attributes for every datapoint in the batch.
+
+Folding a \texttt{ResourceHasher} once per OTLP resource block and cloning its hash state per record dropped metric hashing from \textbf{$\approx 1{,}200$~ns to 225~ns/record}---roughly a $5\times$ speedup and half the allocations, verified by property tests against naive hashing across shuffled attribute orders. Two further Go cleanups compounded the gain: replacing a NUL-concatenated string map key with a comparable struct key (\texttt{map[Key]*keyState}) cut \texttt{B/op} by 16.6--29.7\%, and pooling scratch buffers with \texttt{slices.SortFunc} removed reflection overhead from canonicalization. Across traces, logs, and metrics, \texttt{Engine.Apply} now holds at 382--452~ns/record.
+
+Three honest limitations remain open:
+\begin{itemize}
+  \item \textbf{No per-tenant fairness:} A shared global budget allows one high-cardinality ``whale'' tenant to evict a small tenant's exact set early. Sharding consumers by tenant prefix is the clean path if isolation is needed.
+  \item \textbf{Single-replica consumer constraint:} Running two replicas on the same consumer splits duplicate copies across processes, silently depressing $\text{total} / \text{unique}$ below the fire threshold---a quieter failure than a crash because nothing visibly breaks.
+  \item \textbf{Never fix this with a dedup processor:} A Collector deduplication processor masks the misconfiguration, adds stateful memory pressure to the pipeline, and cannot deduplicate across independent Collector instances. The right remediation is always to remove the redundant export or fix leader election.
+\end{itemize}
+
+\section*{FOSDEM 2027 Proposal Summary}
+
+\noindent\textbf{Track:} Monitoring \& Observability Devroom (Sunday, Jan 31, 2027 --- 25~min + 5~min Q\&A). \textbf{CfP Deadline:} December 2, 2026.
+
+\vspace{0.35em}
+\noindent\textbf{Takeaways for attendees:} (1)~canonical OTLP record-hashing rules and evidence-backed collector exclusion lists; (2)~the exact-set + HLL hybrid with 3-sigma conservative bounds, global memory budget, and 70\% hysteresis; (3)~Go hot-path techniques (block-level resource-hash memoization, struct map keys) keeping throughput under 500~ns/record; and (4)~why topology fixes beat deduplication processors.
+
+\begin{thebibliography}{9}
+\footnotesize
+\bibitem{flajolet2007}
+Flajolet, P., Fusy, \'E., Gandouet, O. \& Meunier, F. HyperLogLog: the analysis of a near-optimal cardinality estimation algorithm. \emph{DMTCS Proc. (AofA '07)} \textbf{AH}, 127--146 (2007).
+
+\bibitem{otlp}
+OpenTelemetry Specification. \emph{OTLP Protocol and Semantic Conventions} (Resource Detection \& Collector Receivers). CNCF (2026).
+
+\bibitem{gomap}
+Go Runtime Authors. \emph{SwissTable / Map Implementation and Memory Overhead in 64-bit Go}. Go Standard Library Runtime Notes (2025--2026).
+\end{thebibliography}
+
+\end{document}
