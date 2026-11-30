@@ -51,7 +51,7 @@
     \vspace{0.35em}
     {\fontsize{13}{16}\selectfont\bfseries\textcolor{ollysprout}{HyperLogLog, Go Maps, and Two Out-of-Memory Incidents}\par}
     \vspace{0.55em}
-    {\normalsize\itshape\textcolor{ollymuted}{A misconfigured OpenTelemetry Collector setup can quietly send the same telemetry two to six times over the network, multiplying your bill with zero new information. Querying your database after the data is stored cannot catch this at scale. Moving detection onto the live stream in Go solves the math---until tens of thousands of active services, hidden Go map memory costs, and waves of forced evictions teach two hard production lessons.}\par}
+    {\normalsize\itshape\textcolor{ollymuted}{A misconfigured OpenTelemetry Collector setup can quietly send the same telemetry multiple times over the network, multiplying your bill with zero new information. Querying your database after the data is stored cannot catch this at scale. Moving detection onto the live stream in Go solves the math---until tens of thousands of active services, hidden Go map memory costs, and waves of forced evictions teach two hard production lessons.}\par}
     \vspace{0.65em}
     {\small\textbf{\textcolor{ollyforest}{By Jonathan Silva}} \textcolor{ollymuted}{\,$\cdot$\, November 30, 2026}}\par
     \vspace{0.75em}
@@ -60,9 +60,9 @@
   \end{@twocolumnfalse}
 ]
 
-\noindent Most conversations about observability cost focus on sampling, chatty logs, or metric labels with too many unique values. Yet one of the most expensive problems in an OpenTelemetry (OTLP) pipeline is far simpler: \textbf{delivering the exact same record more than once over the network}. The same span, log line, or metric point---with the exact same timestamp---arrives two, three, or six times.
+\noindent Most conversations about observability cost focus on sampling, chatty logs, or metric labels with too many unique values. Yet one of the most expensive problems in an OpenTelemetry (OTLP) pipeline is far simpler: \textbf{delivering the exact same record more than once over the network}. The same span, log line, or metric point---with the exact same timestamp---arrives multiple times.
 
-The causes are familiar to anyone running Collectors in Kubernetes: multiple replicas scraping the same target without coordinating who is in charge, an old exporter forgotten after a migration, or a collector accidentally forwarding the same traffic down two paths at once. In one real deployment that motivated this work, the measured duplication reached \textbf{5.87$\times$}: nearly six times the ingest bill, storage footprint, and query load for zero new information.
+The causes are familiar to anyone running Collectors in Kubernetes: multiple replicas scraping the same target without coordinating who is in charge, an old exporter forgotten after a migration, or a collector accidentally forwarding the same traffic down two paths at once. The result is a multiplied ingest bill, storage footprint, and query load for zero new information.
 
 This kind of network duplication is easy to confuse with a \emph{log storm}, where an application prints the same error message thousands of times at different timestamps. In one hour of real production traffic we inspected, exact network duplicates accounted for $0.03\%$ of all records, whereas repeated log messages at distinct timestamps accounted for $13\%$. The two problems have different causes and different fixes: one is an application bug, the other is a collector configuration bug. Catching the configuration bug without running out of memory requires rethinking where and how we count unique records (Table~\ref{tab:evolution}).
 
@@ -96,7 +96,7 @@ Moving the check onto the live ingest stream flips the problem. Every record pas
   \item \texttt{unique}: an estimated count of distinct records, maintained by a small fixed-size probabilistic counter (a \emph{sketch}) using HyperLogLog (HLL)~\cite{flajolet2007}.
 \end{enumerate}
 
-The duplication factor is simply $\text{total} / \text{unique}$. A factor of $1.0$ means every record carried new information; a factor of $5.87$ means each measurement was paid for nearly six times. Because 99\% of duplicate copies arrive within 23~seconds of each other, a fixed 15-minute window loses only about $1\%$ of copy groups across window boundaries.
+The duplication factor is simply $\text{total} / \text{unique}$. A factor of $1.0$ means every record carried new information; a factor of $N$ means each measurement was paid for $N$ times. Because 99\% of duplicate copies arrive within 23~seconds of each other, a fixed 15-minute window loses only about $1\%$ of copy groups across window boundaries.
 
 HyperLogLog uses $m = 2^p$ one-byte registers (16~KB at $p = 14$, giving a relative standard error $\mathrm{RSE} \approx 1.04/\sqrt{m} \approx 0.81\%$). Because that estimate can slightly undercount as well as overcount---and undercounting the denominator would artificially inflate the ratio---we protect against false alarms by pushing the denominator up by three standard deviations:
 \begin{equation*}

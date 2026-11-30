@@ -51,7 +51,7 @@
     \vspace{0.35em}
     {\fontsize{13}{16}\selectfont\bfseries\textcolor{ollysprout}{HyperLogLog, mapas em Go e dois estouros de mem\'oria em produ\c{c}\~ao}\par}
     \vspace{0.55em}
-    {\normalsize\itshape\textcolor{ollymuted}{Uma configura\c{c}\~ao errada nos OpenTelemetry Collectors pode enviar a mesma telemetria duas a seis vezes pela rede, multiplicando a conta sem trazer nenhuma informa\c{c}\~ao nova. Consultar o banco de dados depois que os dados j\'a foram gravados n\~ao suporta essa conta em escala. Levar a detec\c{c}\~ao para o fluxo ao vivo em Go resolve a matem\'atica --- at\'e que dezenas de milhares de servi\c{c}os ativos, o custo oculto de mapas em Go e ondas de despejo de mem\'oria imponham duas li\c{c}\~oes duras em produ\c{c}\~ao.}\par}
+    {\normalsize\itshape\textcolor{ollymuted}{Uma configura\c{c}\~ao errada nos OpenTelemetry Collectors pode enviar a mesma telemetria v\'arias vezes pela rede, multiplicando a conta sem trazer nenhuma informa\c{c}\~ao nova. Consultar o banco de dados depois que os dados j\'a foram gravados n\~ao suporta essa conta em escala. Levar a detec\c{c}\~ao para o fluxo ao vivo em Go resolve a matem\'atica --- at\'e que dezenas de milhares de servi\c{c}os ativos, o custo oculto de mapas em Go e ondas de despejo de mem\'oria imponham duas li\c{c}\~oes duras em produ\c{c}\~ao.}\par}
     \vspace{0.65em}
     {\small\textbf{\textcolor{ollyforest}{Por Jonathan Silva}} \textcolor{ollymuted}{\,$\cdot$\, 30 de novembro de 2026}}\par
     \vspace{0.75em}
@@ -60,9 +60,9 @@
   \end{@twocolumnfalse}
 ]
 
-\noindent A maioria das discuss\~oes sobre custo de observabilidade concentra-se em amostragem, logs verbosos demais ou r\'otulos de m\'etricas com valores \'unicos em excesso. Ainda assim, um dos problemas mais caros em um fluxo OpenTelemetry (OTLP) \'e muito mais simples: \textbf{entregar exatamente o mesmo registro mais de uma vez pela rede}. O mesmo \emph{span}, a mesma linha de log ou o mesmo ponto de m\'etrica --- com o mesmo instante de evento --- chega duas, tr\^es ou seis vezes.
+\noindent A maioria das discuss\~oes sobre custo de observabilidade concentra-se em amostragem, logs verbosos demais ou r\'otulos de m\'etricas com valores \'unicos em excesso. Ainda assim, um dos problemas mais caros em um fluxo OpenTelemetry (OTLP) \'e muito mais simples: \textbf{entregar exatamente o mesmo registro mais de uma vez pela rede}. O mesmo \emph{span}, a mesma linha de log ou o mesmo ponto de m\'etrica --- com o mesmo instante de evento --- chega repetidas vezes.
 
-As causas s\~ao comuns para quem opera coletores em Kubernetes: v\'arias r\'eplicas coletando o mesmo alvo sem coordenar quem \'e o respons\'avel, um exportador antigo esquecido ap\'os uma migra\c{c}\~ao ou um coletor encaminhando o mesmo tr\'afego por dois caminhos de sa\'ida ao mesmo tempo. Em um caso real que motivou este trabalho, a duplica\c{c}\~ao medida chegou a \textbf{5,87$\times$}: quase seis vezes a conta de ingest\~ao, armazenamento e consulta para zero informa\c{c}\~ao adicional.
+As causas s\~ao comuns para quem opera coletores em Kubernetes: v\'arias r\'eplicas coletando o mesmo alvo sem coordenar quem \'e o respons\'avel, um exportador antigo esquecido ap\'os uma migra\c{c}\~ao ou um coletor encaminhando o mesmo tr\'afego por dois caminhos de sa\'ida ao mesmo tempo. O resultado \'e uma conta de ingest\~ao, armazenamento e consulta multiplicada para zero informa\c{c}\~ao adicional.
 
 Esse tipo de c\'opia de rede \'e f\'acil de confundir com uma \emph{tempestade de logs}, na qual uma aplica\c{c}\~ao imprime a mesma mensagem de erro milhares de vezes em momentos diferentes. Em uma hora de tr\'afego real que analisamos, c\'opias id\^enticas de rede representaram $0{,}03\%$ dos registros, enquanto mensagens repetidas em instantes distintos chegaram a $13\%$. Os dois problemas t\^em causas e corre\c{c}\~oes diferentes: um \'e defeito na aplica\c{c}\~ao, o outro \'e defeito na configura\c{c}\~ao dos coletores. Detectar o defeito de configura\c{c}\~ao sem estourar a mem\'oria exige repensar onde e como contamos registros \'unicos (Tabela~\ref{tab:evolucao}).
 
@@ -96,7 +96,7 @@ Mover a pergunta para o fluxo de entrada inverte o problema. Cada registro passa
   \item \texttt{unique}: contagem estimada de registros distintos, mantida por um pequeno contador probabil\'istico de tamanho fixo (um \emph{sketch}) baseado no algoritmo HyperLogLog (HLL)~\cite{flajolet2007}.
 \end{enumerate}
 
-O fator de duplica\c{c}\~ao \'e simplesmente $\text{total} / \text{unique}$. Fator $1{,}0$ significa que cada registro trouxe informa\c{c}\~ao nova; fator $5{,}87$ significa que cada medi\c{c}\~ao foi paga quase seis vezes. Como 99\% das c\'opias duplicadas chegam com menos de 23~segundos de diferen\c{c}a entre si, uma janela fixa de 15 minutos perde apenas cerca de $1\%$ dos grupos de c\'opias nas fronteiras.
+O fator de duplica\c{c}\~ao \'e simplesmente $\text{total} / \text{unique}$. Fator $1{,}0$ significa que cada registro trouxe informa\c{c}\~ao nova; fator $N$ significa que cada medi\c{c}\~ao foi paga $N$ vezes. Como 99\% das c\'opias duplicadas chegam com menos de 23~segundos de diferen\c{c}a entre si, uma janela fixa de 15 minutos perde apenas cerca de $1\%$ dos grupos de c\'opias nas fronteiras.
 
 O HyperLogLog usa $m = 2^p$ registradores de 1~byte (16~KB para $p = 14$, com erro padr\~ao relativo $\mathrm{RSE} \approx 1{,}04/\sqrt{m} \approx 0{,}81\%$). Como essa estimativa pode errar um pouco para menos ou para mais --- e subestimar o denominador inflaria artificialmente a raz\~ao ---, protegemos contra falsos positivos empurrando o denominador para cima em tr\^es desvios-padr\~ao:
 \begin{equation*}

@@ -4,13 +4,13 @@
 
 *Por Jonathan Silva · 30 de novembro de 2026 · FOSDEM 2027 — Monitoring & Observability*
 
-> Uma configuração errada nos OpenTelemetry Collectors pode enviar a mesma telemetria duas a seis vezes pela rede, multiplicando a conta sem trazer nenhuma informação nova. Consultar o banco de dados depois que os dados já foram gravados não suporta essa conta em escala. Levar a detecção para o fluxo ao vivo em Go resolve a matemática — até que dezenas de milhares de serviços ativos, o custo oculto de mapas em Go e ondas de despejo de memória imponham duas lições duras em produção.
+> Uma configuração errada nos OpenTelemetry Collectors pode enviar a mesma telemetria várias vezes pela rede, multiplicando a conta sem trazer nenhuma informação nova. Consultar o banco de dados depois que os dados já foram gravados não suporta essa conta em escala. Levar a detecção para o fluxo ao vivo em Go resolve a matemática — até que dezenas de milhares de serviços ativos, o custo oculto de mapas em Go e ondas de despejo de memória imponham duas lições duras em produção.
 
 ---
 
-A maioria das discussões sobre custo de observabilidade concentra-se em amostragem, logs verbosos demais ou rótulos de métricas com valores únicos em excesso. Ainda assim, um dos problemas mais caros em um fluxo OpenTelemetry (OTLP) é muito mais simples: **entregar exatamente o mesmo registro mais de uma vez pela rede**. O mesmo *span*, a mesma linha de log ou o mesmo ponto de métrica — com o mesmo instante de evento — chega duas, três ou seis vezes.
+A maioria das discussões sobre custo de observabilidade concentra-se em amostragem, logs verbosos demais ou rótulos de métricas com valores únicos em excesso. Ainda assim, um dos problemas mais caros em um fluxo OpenTelemetry (OTLP) é muito mais simples: **entregar exatamente o mesmo registro mais de uma vez pela rede**. O mesmo *span*, a mesma linha de log ou o mesmo ponto de métrica — com o mesmo instante de evento — chega repetidas vezes.
 
-As causas são comuns para quem opera coletores em Kubernetes: várias réplicas coletando o mesmo alvo sem coordenar quem é o responsável, um exportador antigo esquecido após uma migração ou um coletor encaminhando o mesmo tráfego por dois caminhos de saída ao mesmo tempo. Em um caso real que motivou este trabalho, a duplicação medida chegou a **5,87×**: quase seis vezes a conta de ingestão, armazenamento e consulta para zero informação adicional.
+As causas são comuns para quem opera coletores em Kubernetes: várias réplicas coletando o mesmo alvo sem coordenar quem é o responsável, um exportador antigo esquecido após uma migração ou um coletor encaminhando o mesmo tráfego por dois caminhos de saída ao mesmo tempo. O resultado é uma conta de ingestão, armazenamento e consulta multiplicada para zero informação adicional.
 
 Esse tipo de cópia de rede é fácil de confundir com uma *tempestade de logs*, na qual uma aplicação imprime a mesma mensagem de erro milhares de vezes em momentos diferentes. Em uma hora de tráfego real que analisamos, cópias idênticas de rede representaram **0,03%** dos registros, enquanto mensagens repetidas em instantes distintos chegaram a **13%**. Os dois problemas têm causas e correções diferentes: um é defeito na aplicação, o outro é defeito na configuração dos coletores. Detectar o defeito de configuração sem estourar a memória exige repensar onde e como contamos registros únicos.
 
@@ -32,7 +32,7 @@ Mover a pergunta para o fluxo de entrada (construído e testado sob carga em uma
 1. `total`: contagem inteira exata de registros elegíveis.
 2. `unique`: contagem estimada de registros distintos, mantida por um pequeno contador probabilístico de tamanho fixo (um *sketch*) baseado no algoritmo HyperLogLog (HLL).
 
-O fator de duplicação é simplesmente `total / unique`. Fator `1,0` significa que cada registro trouxe informação nova; fator `5,87` significa que cada medição foi paga quase seis vezes. Como 99% das cópias duplicadas chegam com menos de 23 segundos de diferença entre si, uma janela fixa de 15 minutos perde apenas cerca de 1% dos grupos de cópias nas fronteiras.
+O fator de duplicação é simplesmente `total / unique`. Fator `1,0` significa que cada registro trouxe informação nova; fator `N` significa que cada medição foi paga `N` vezes. Como 99% das cópias duplicadas chegam com menos de 23 segundos de diferença entre si, uma janela fixa de 15 minutos perde apenas cerca de 1% dos grupos de cópias nas fronteiras.
 
 O HyperLogLog usa $m = 2^p$ registradores de 1 byte (16 KB para $p = 14$, com erro padrão relativo $\mathrm{RSE} \approx 1{,}04 / \sqrt{m} \approx 0{,}81\%$). Como essa estimativa pode errar um pouco para menos ou para mais — e subestimar o denominador inflaria artificialmente a razão —, protegemos contra falsos positivos empurrando o denominador para cima em três desvios-padrão:
 
