@@ -49,9 +49,9 @@
     \vspace{0.85em}
     {\fontsize{21}{25}\selectfont\bfseries\textcolor{ollyforest}{Detectando fluxos OTLP duplicados em voo}\par}
     \vspace{0.35em}
-    {\fontsize{13}{16}\selectfont\bfseries\textcolor{ollysprout}{HyperLogLog, mapas em Go e dois OOMs em produ\c{c}\~ao}\par}
+    {\fontsize{13}{16}\selectfont\bfseries\textcolor{ollysprout}{HyperLogLog, mapas em Go e dois estouros de mem\'oria em produ\c{c}\~ao}\par}
     \vspace{0.55em}
-    {\normalsize\itshape\textcolor{ollymuted}{Uma topologia mal configurada de OpenTelemetry Collectors pode multiplicar silenciosamente a ingest\~ao de telemetria por 2$\times$ a 6$\times$ sem gerar nenhum sinal novo. Consultas \emph{post-hoc} em bancos anal\'iticos n\~ao suportam essa conta em escala. Levar a detec\c{c}\~ao para o fluxo de entrada em Go resolve a matem\'atica --- at\'e que a cardinalidade real, o custo de mapas em Go e tempestades de despejo de \emph{sketches} imponham duas li\c{c}\~oes duras em produ\c{c}\~ao.}\par}
+    {\normalsize\itshape\textcolor{ollymuted}{Uma configura\c{c}\~ao errada nos OpenTelemetry Collectors pode enviar a mesma telemetria duas a seis vezes pela rede, multiplicando a conta sem trazer nenhuma informa\c{c}\~ao nova. Consultar o banco de dados depois que os dados j\'a foram gravados n\~ao suporta essa conta em escala. Levar a detec\c{c}\~ao para o fluxo ao vivo em Go resolve a matem\'atica --- at\'e que dezenas de milhares de servi\c{c}os ativos, o custo oculto de mapas em Go e ondas de despejo de mem\'oria imponham duas li\c{c}\~oes duras em produ\c{c}\~ao.}\par}
     \vspace{0.65em}
     {\small\textbf{\textcolor{ollyforest}{Por Jonathan Silva}} \textcolor{ollymuted}{\,$\cdot$\, 30 de novembro de 2026}}\par
     \vspace{0.75em}
@@ -60,11 +60,11 @@
   \end{@twocolumnfalse}
 ]
 
-\noindent A maioria das discuss\~oes sobre custo de observabilidade concentra-se em amostragem, verbosidade de logs ou r\'otulos de m\'etricas com alta cardinalidade. Ainda assim, uma das falhas mais caras em um \emph{pipeline} OpenTelemetry (OTLP) \'e bem mais prosaica: \textbf{duplica\c{c}\~ao no n\'ivel de transporte}. O mesmo \emph{span}, registro de log ou ponto de m\'etrica --- carregando exatamente o mesmo \emph{timestamp} de evento --- \'e entregue duas, tr\^es ou seis vezes pela rede.
+\noindent A maioria das discuss\~oes sobre custo de observabilidade concentra-se em amostragem, logs verbosos demais ou r\'otulos de m\'etricas com valores \'unicos em excesso. Ainda assim, um dos problemas mais caros em um fluxo OpenTelemetry (OTLP) \'e muito mais simples: \textbf{entregar exatamente o mesmo registro mais de uma vez pela rede}. O mesmo \emph{span}, a mesma linha de log ou o mesmo ponto de m\'etrica --- com o mesmo instante de evento --- chega duas, tr\^es ou seis vezes.
 
-Os culpados s\~ao velhos conhecidos de quem opera frotas de Collectors em Kubernetes: m\'ultiplas r\'eplicas coletando o mesmo alvo sem elei\c{c}\~ao de l\'ider, um exportador esquecido ap\'os uma migra\c{c}\~ao de \emph{backend} ou uma topologia agente$\to$\emph{gateway} bifurcando o tr\'afego em dois caminhos de sa\'ida. Em um caso real que motivou este trabalho, o fator de duplica\c{c}\~ao medido chegou a \textbf{5,87$\times$}: quase seis vezes a conta de ingest\~ao, armazenamento e consulta para zero informa\c{c}\~ao adicional.
+As causas s\~ao comuns para quem opera coletores em Kubernetes: v\'arias r\'eplicas coletando o mesmo alvo sem coordenar quem \'e o respons\'avel, um exportador antigo esquecido ap\'os uma migra\c{c}\~ao ou um coletor encaminhando o mesmo tr\'afego por dois caminhos de sa\'ida ao mesmo tempo. Em um caso real que motivou este trabalho, a duplica\c{c}\~ao medida chegou a \textbf{5,87$\times$}: quase seis vezes a conta de ingest\~ao, armazenamento e consulta para zero informa\c{c}\~ao adicional.
 
-\'E f\'acil confundir duplica\c{c}\~ao de transporte com uma \emph{tempestade de logs} (\emph{log storm}), na qual uma aplica\c{c}\~ao emite o mesmo corpo de mensagem milhares de vezes em instantes diferentes. Em capturas de calibra\c{c}\~ao, duplicatas de transporte com identidade completa representaram $0{,}03\%$ de uma hora de tr\'afego, enquanto repeti\c{c}\~oes de conte\'udo em \emph{timestamps} distintos representaram $13\%$. Os dois fen\^omenos t\^em causas e corre\c{c}\~oes diferentes: um \'e defeito de aplica\c{c}\~ao, o outro \'e defeito de topologia do \emph{pipeline}. Detectar o defeito de topologia sem explodir a mem\'oria exige repensar onde e como a unicidade \'e medida (Tabela~\ref{tab:evolucao}).
+Esse tipo de c\'opia de rede \'e f\'acil de confundir com uma \emph{tempestade de logs}, na qual uma aplica\c{c}\~ao imprime a mesma mensagem de erro milhares de vezes em momentos diferentes. Em uma hora de tr\'afego real que analisamos, c\'opias id\^enticas de rede representaram $0{,}03\%$ dos registros, enquanto mensagens repetidas em instantes distintos chegaram a $13\%$. Os dois problemas t\^em causas e corre\c{c}\~oes diferentes: um \'e defeito na aplica\c{c}\~ao, o outro \'e defeito na configura\c{c}\~ao dos coletores. Detectar o defeito de configura\c{c}\~ao sem estourar a mem\'oria exige repensar onde e como contamos registros \'unicos (Tabela~\ref{tab:evolucao}).
 
 \begin{table*}[t]
 \centering
@@ -72,37 +72,37 @@ Os culpados s\~ao velhos conhecidos de quem opera frotas de Collectors em Kubern
 \renewcommand{\arraystretch}{1.28}
 \begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}p{3.8cm} >{\raggedright\arraybackslash}X @{}}
 \toprule
-Est\'agio do Projeto & Complexidade de Estado & Modo de Falha Encontrado & Mudan\c{c}a Arquitetural Resultante \\
+Est\'agio do Projeto & Crescimento de Mem\'oria & O Que Quebrou & Mudan\c{c}a Arquitetural \\
 \midrule
-\texttt{COUNT(DISTINCT)} \emph{post-hoc} no banco & $O(N_{\text{linhas}})$ por janela & OOM do banco anal\'itico sobre centenas de milh\~oes de linhas & Abandonar consultas em lote; mover detec\c{c}\~ao para o fluxo de entrada \\
-HLL em \emph{streaming} + conjuntos exatos por chave & Limitado por chave, ilimitado entre chaves & 990~MiB de heap em cont\^einer de 1~GiB com 86.672 chaves; \emph{thrash} de GC & Criar or\c{c}amento global (5M entradas) e reduzir piso por chave para 20k \\
-Or\c{c}amento global com marca d'\'agua em 90\% & Limitado globalmente, inst\'avel perto do teto & Despejo a cada 0,7~s, 83 logs de aviso, tempestade de 16~KB, fila de 44k & Histerese em 70\%, \emph{sketches} de 4~KB ($p=12$) no despejo for\c{c}ado e \emph{rate-limit} de logs \\
-\emph{Hash} memoizado por bloco + chaves \texttt{struct} & Limitado globalmente, $<500\,$ns/registro & 30,9\% das aloca\c{c}\~oes recalculando o mesmo recurso por lote & Dobrar o \emph{hash} de recurso uma vez por bloco OTLP ($\approx 5\times$ mais r\'apido em m\'etricas) \\
+\texttt{COUNT(DISTINCT)} no banco ap\'os gravar & Cresce com total de linhas, $O(N_{\text{linhas}})$ & Banco estourou mem\'oria sobre centenas de milh\~oes de linhas & Abandonar consultas em lote; mover detec\c{c}\~ao para o fluxo ao vivo \\
+Contador em fluxo + mapas exatos em Go & Limitado por fluxo, ilimitado entre fluxos & 990~MiB de heap em cont\^einer de 1~GiB com 86.672 fluxos; trava de GC & Criar teto global de entradas exatas (5M) e reduzir piso por fluxo para 20k \\
+Teto global drenando apenas at\'e 90\% & Limitado globalmente, inst\'avel perto do teto & Despejos a cada 0,7~s, 83 avisos, aloca\c{c}\~oes de 16~KB, fila de 44k & Drenar at\'e 70\%, usar contadores de 4~KB ($p=12$) no despejo for\c{c}ado e limitar logs \\
+\emph{Hash} de recurso reaproveitado + chaves \texttt{struct} & Limitado globalmente, $<500\,$ns/registro & 30,9\% das aloca\c{c}\~oes recalculando os mesmos atributos de recurso & Calcular o \emph{hash} do recurso uma vez por bloco OTLP ($\approx 5\times$ mais r\'apido em m\'etricas) \\
 \bottomrule
 \end{tabularx}
-\caption{Evolu\c{c}\~ao do detector de fluxos de telemetria duplicados, das consultas anal\'iticas \emph{post-hoc} at\'e um motor de \emph{streaming} em Go com mem\'oria limitada.}
+\caption{Evolu\c{c}\~ao do detector de telemetria duplicada, das consultas no banco ap\'os grava\c{c}\~ao at\'e um motor em fluxo escrito em Go com mem\'oria limitada.}
 \label{tab:evolucao}
 \end{table*}
 
 \section{Por que um banco de dados n\~ao resolve}
 
-A forma intuitiva de detectar registros duplicados \'e consultar o \emph{backend} de observabilidade ap\'os a ingest\~ao: agrupar por sinal, escopo e servi\c{c}o em uma janela e calcular \texttt{count() / count(DISTINCT record\_hash)}. Em um \emph{cluster} pequeno, funciona. Em volume real de telemetria, desmorona.
+A maneira mais natural de procurar registros duplicados \'e consultar o banco de observabilidade depois que os dados j\'a chegaram: agrupar por sinal, escopo e servi\c{c}o em uma janela de tempo e calcular \texttt{count() / count(DISTINCT record\_hash)}. Em um ambiente pequeno, isso funciona. Em volume real de telemetria, desmorona.
 
-Calcular unicidade exata sobre a identidade completa de cada registro exige estado de agrega\c{c}\~ao proporcional ao n\'umero de linhas da janela, $O(N_{\text{linhas}})$. Somando \emph{traces}, logs e m\'etricas, uma opera\c{c}\~ao de grande porte facilmente produz centenas de milh\~oes de registros por janela --- em taxas de refer\^encia perto de 15,6~bilh\~oes de registros por dia ($\approx 180.000$ registros/s agregados, com m\'etricas atingindo picos de 148.000 pontos/s). Nenhum banco anal\'itico compartilhado comporta gigabytes de tabelas de \emph{hash} por consulta apenas para descobrir se um exportador foi duplicado, e rodar a verifica\c{c}\~ao em lotes semanais atrasa a detec\c{c}\~ao em dias.
+Verificar unicidade exata sobre cada registro exige mem\'oria proporcional ao n\'umero de linhas da janela, $O(N_{\text{linhas}})$. Somando \emph{traces}, logs e m\'etricas, uma opera\c{c}\~ao grande facilmente produz centenas de milh\~oes de registros por janela --- em taxas pr\'oximas de 15,6~bilh\~oes de registros por dia ($\approx 180.000$ registros/s no total, com m\'etricas atingindo picos de 148.000 pontos/s). Nenhum banco anal\'itico compartilhado comporta gigabytes de tabelas de \emph{hash} por consulta apenas para descobrir se um exportador foi duplicado, e rodar a verifica\c{c}\~ao em lotes semanais atrasa a detec\c{c}\~ao em dias.
 
-Mover a pergunta para o fluxo de ingest\~ao inverte a complexidade. Cada registro passa pela rede uma \'unica vez. Em vez de armazenar registros ou comparar pares, um detector em \emph{streaming} mant\'em apenas dois n\'umeros por chave $(\text{sinal}, \text{escopo}, \text{servi\c{c}o})$ em uma janela fixa (\emph{tumbling}) de 15 minutos:
+Mover a pergunta para o fluxo de entrada inverte o problema. Cada registro passa pela rede uma \'unica vez. Em vez de guardar registros ou comparar pares, o detector mant\'em apenas dois n\'umeros por fluxo $(\text{sinal}, \text{escopo}, \text{servi\c{c}o})$ em uma janela fixa de 15 minutos:
 \begin{enumerate}
   \item \texttt{total}: contagem inteira exata de registros eleg\'iveis.
-  \item \texttt{unique}: contagem estimada de identidades distintas via \emph{sketch} HyperLogLog (HLL)~\cite{flajolet2007}.
+  \item \texttt{unique}: contagem estimada de registros distintos, mantida por um pequeno contador probabil\'istico de tamanho fixo (um \emph{sketch}) baseado no algoritmo HyperLogLog (HLL)~\cite{flajolet2007}.
 \end{enumerate}
 
-O fator de duplica\c{c}\~ao \'e simplesmente $\text{total} / \text{unique}$. Fator $1{,}0$ significa que cada registro trouxe informa\c{c}\~ao nova; fator $5{,}87$ significa que cada medi\c{c}\~ao foi paga quase seis vezes. Como a diferen\c{c}a de chegada medida entre c\'opias tem p99 de 23~segundos, uma janela de 15 minutos perde apenas cerca de $1\%$ dos grupos de c\'opias nas fronteiras.
+O fator de duplica\c{c}\~ao \'e simplesmente $\text{total} / \text{unique}$. Fator $1{,}0$ significa que cada registro trouxe informa\c{c}\~ao nova; fator $5{,}87$ significa que cada medi\c{c}\~ao foi paga quase seis vezes. Como 99\% das c\'opias duplicadas chegam com menos de 23~segundos de diferen\c{c}a entre si, uma janela fixa de 15 minutos perde apenas cerca de $1\%$ dos grupos de c\'opias nas fronteiras.
 
-O HyperLogLog ocupa $m = 2^p$ registradores de 1~byte (16~KB para $p = 14$, erro padr\~ao relativo $\mathrm{RSE} \approx 1{,}04/\sqrt{m} \approx 0{,}81\%$). Como o erro do HLL \'e bilateral --- subestimar o denominador poderia inflar a raz\~ao ---, recuperamos a seguran\c{c}a unilateral inflando o denominador em tr\^es desvios-padr\~ao:
+O HyperLogLog usa $m = 2^p$ registradores de 1~byte (16~KB para $p = 14$, com erro padr\~ao relativo $\mathrm{RSE} \approx 1{,}04/\sqrt{m} \approx 0{,}81\%$). Como essa estimativa pode errar um pouco para menos ou para mais --- e subestimar o denominador inflaria artificialmente a raz\~ao ---, protegemos contra falsos positivos empurrando o denominador para cima em tr\^es desvios-padr\~ao:
 \begin{equation*}
   \frac{\text{total}}{\hat{u} \times (1 + 3 \cdot \mathrm{RSE})} \ge 1{,}2
 \end{equation*}
-sustentado por \textbf{duas janelas consecutivas}. Por constru\c{c}\~ao, o erro do \emph{sketch} pode atrasar um caso lim\'itrofe perto de $1{,}2\times$, mas \emph{jamais} inventa um falso positivo em um fluxo saud\'avel.
+exigido em \textbf{duas janelas consecutivas}. Por constru\c{c}\~ao, o erro de estimativa pode atrasar um caso lim\'itrofe perto de $1{,}2\times$, mas \emph{jamais} inventa um alarme falso em um fluxo saud\'avel.
 
 \section{Identidade \'e a parte mais dif\'icil}
 
