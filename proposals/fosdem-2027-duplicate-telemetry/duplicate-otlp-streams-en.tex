@@ -64,7 +64,7 @@
 
 The causes are familiar to anyone running Collectors in Kubernetes: multiple replicas scraping the same target without coordinating who is in charge, an old exporter forgotten after a migration, or a collector accidentally forwarding the same traffic down two paths at once. The result is a multiplied ingest bill, storage footprint, and query load for zero new information.
 
-This kind of network duplication is easy to confuse with a \emph{log storm}, where an application prints the same error message thousands of times at different timestamps. In one hour of real production traffic we inspected, exact network duplicates accounted for $0.03\%$ of all records, whereas repeated log messages at distinct timestamps accounted for $13\%$. The two problems have different causes and different fixes: one is an application bug, the other is a collector configuration bug. Catching the configuration bug without running out of memory requires rethinking where and how we count unique records (Table~\ref{tab:evolution}).
+This kind of network duplication is easy to confuse with a \emph{log storm}, where an application prints the same error message thousands of times at different timestamps. The two problems have opposite causes and fixes: a log storm is an application bug (repeated messages at distinct instants), whereas transport duplication is a collector configuration bug (the exact same emitted record carrying the exact same timestamp). Catching the configuration bug without running out of memory requires rethinking where and how we count unique records (Table~\ref{tab:evolution}).
 
 \begin{table*}[t]
 \centering
@@ -113,7 +113,7 @@ Record identity should hash the \textbf{entire} record by default and exclude on
 Three rules keep identity honest:
 \begin{itemize}
   \item \textbf{Canonical attribute order:} OTLP attribute maps carry no serialization order guarantee, and two Collectors may emit identical attributes in different order. Keys must be sorted before hashing so identity depends on content, not wire layout.
-  \item \textbf{Event timestamp stays in identity:} Only records with a positive event timestamp are eligible (measured cost: $0.023\%$ of logs, zero on metrics and traces). Keeping the timestamp ensures transport duplicates ($0.03\%$) never mix with repeated log bodies at distinct timestamps ($13\%$).
+  \item \textbf{Event timestamp stays in identity:} Only records with a positive event timestamp are counted (collector-local observed time cannot substitute, because each collector stamps its own clock). Keeping the nanosecond event timestamp in the hash cleanly separates network copies from repeated application log messages emitted at different instants.
   \item \textbf{Two layered identity profiles:} Every record is hashed under \emph{Exact} (full record, resource and timestamp included), catching gateway fan-out and duplicated exporters. Records from Collector receiver scopes (\texttt{prometheusreceiver}, \texttt{k8sclusterreceiver}) are also hashed under \emph{Minus Collector Self-Stamp}, excluding per-instance messenger keys stamped by \texttt{resourcedetection} (\texttt{host.*}, \texttt{k8s.node.*}, \texttt{os.*}).
 \end{itemize}
 

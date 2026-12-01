@@ -64,7 +64,7 @@
 
 As causas s\~ao comuns para quem opera coletores em Kubernetes: v\'arias r\'eplicas coletando o mesmo alvo sem coordenar quem \'e o respons\'avel, um exportador antigo esquecido ap\'os uma migra\c{c}\~ao ou um coletor encaminhando o mesmo tr\'afego por dois caminhos de sa\'ida ao mesmo tempo. O resultado \'e uma conta de ingest\~ao, armazenamento e consulta multiplicada para zero informa\c{c}\~ao adicional.
 
-Esse tipo de c\'opia de rede \'e f\'acil de confundir com uma \emph{tempestade de logs}, na qual uma aplica\c{c}\~ao imprime a mesma mensagem de erro milhares de vezes em momentos diferentes. Em uma hora de tr\'afego real que analisamos, c\'opias id\^enticas de rede representaram $0{,}03\%$ dos registros, enquanto mensagens repetidas em instantes distintos chegaram a $13\%$. Os dois problemas t\^em causas e corre\c{c}\~oes diferentes: um \'e defeito na aplica\c{c}\~ao, o outro \'e defeito na configura\c{c}\~ao dos coletores. Detectar o defeito de configura\c{c}\~ao sem estourar a mem\'oria exige repensar onde e como contamos registros \'unicos (Tabela~\ref{tab:evolucao}).
+Esse tipo de c\'opia de rede \'e f\'acil de confundir com uma \emph{tempestade de logs}, na qual uma aplica\c{c}\~ao imprime a mesma mensagem de erro milhares de vezes em momentos diferentes. Os dois problemas t\^em causas e corre\c{c}\~oes opostas: uma tempestade de logs \'e defeito na aplica\c{c}\~ao (c\'opias com instantes distintos), enquanto a duplica\c{c}\~ao de transporte \'e defeito na configura\c{c}\~ao dos coletores (a mesma medi\c{c}\~ao com o mesmo instante exato). Detectar o defeito de configura\c{c}\~ao sem estourar a mem\'oria exige repensar onde e como contamos registros \'unicos (Tabela~\ref{tab:evolucao}).
 
 \begin{table*}[t]
 \centering
@@ -113,7 +113,7 @@ A identidade deve incluir o registro \textbf{inteiro} por padr\~ao e remover ape
 Tr\^es regras mant\^em a identidade honesta:
 \begin{itemize}
   \item \textbf{Ordem can\^onica de atributos:} Mapas de atributos OTLP n\~ao garantem ordem de serializa\c{c}\~ao, e dois Collectors podem emitir os mesmos atributos em ordens distintas. As chaves precisam ser ordenadas antes do \emph{hash} para que a identidade dependa do conte\'udo, n\~ao da serializa\c{c}\~ao.
-  \item \textbf{O \emph{timestamp} de evento fica na identidade:} Apenas registros com \emph{timestamp} positivo s\~ao eleg\'iveis (custo medido: $0{,}023\%$ dos logs, zero em m\'etricas e \emph{traces}). Manter o \emph{timestamp} garante que duplicatas de transporte ($0{,}03\%$) nunca se misturem com corpos repetidos em instantes diferentes ($13\%$).
+  \item \textbf{O \emph{timestamp} de evento fica na identidade:} Apenas registros com \emph{timestamp} de evento positivo entram na contagem (o \emph{timestamp} de observa\c{c}\~ao local do coletor n\~ao serve, pois cada coletor carimba seu pr\'oprio rel\'ogio). Manter o instante exato do evento no \emph{hash} separa c\'opias de rede (mesmo nanossegundo) de mensagens repetidas pela aplica\c{c}\~ao em momentos diferentes.
   \item \textbf{Dois perfis de identidade em camadas:} Todo registro \'e calculado no perfil \emph{Exato} (registro completo, recurso e \emph{timestamp} inclu\'idos), pegando \emph{fan-out} de \emph{gateway} e exportadores duplicados. Registros oriundos de receptores do Collector (\texttt{prometheusreceiver}, \texttt{k8sclusterreceiver}) tamb\'em passam pelo perfil \emph{Sem Carimbo do Collector}, excluindo chaves de mensageiro carimbadas pelo \texttt{resourcedetection} (\texttt{host.*}, \texttt{k8s.node.*}, \texttt{os.*}).
 \end{itemize}
 
