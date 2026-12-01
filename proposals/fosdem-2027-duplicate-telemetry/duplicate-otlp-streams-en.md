@@ -46,7 +46,7 @@ required across **two consecutive windows**. By construction, estimation error c
 
 The math of `total / unique` is straightforward; deciding *when two OTLP records represent the same measurement* is where subtle bugs hide.
 
-Record identity must be a canonical hash over the **entire** record with a short, evidence-backed exclusion list — never an allowlist of hand-picked fields. Under-selecting identity fabricates duplication. In our calibration capture, stripping the entire resource block to simplify hashing created **517,000 false duplicate groups** on `k8sclusterreceiver` alone.
+Record identity should hash the **entire** record by default and exclude only a short list of fields proven safe to ignore, rather than hand-picking a few fields to include. Leaving out fields arbitrarily makes distinct records look identical and fabricates false duplicates. In our calibration capture, stripping the entire resource block to simplify hashing created **517,000 false duplicate groups** on `k8sclusterreceiver` alone.
 
 Three rules keep identity honest:
 

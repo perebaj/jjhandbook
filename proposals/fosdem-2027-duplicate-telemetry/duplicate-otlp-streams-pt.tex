@@ -108,7 +108,7 @@ exigido em \textbf{duas janelas consecutivas}. Por constru\c{c}\~ao, o erro de e
 
 A aritm\'etica de $\text{total} / \text{unique}$ \'e direta; decidir \emph{quando dois registros OTLP representam a mesma medi\c{c}\~ao} \'e onde moram os bugs sutis.
 
-A identidade deve ser um \emph{hash} can\^onico sobre o registro \textbf{inteiro} com uma lista curta de exclus\~oes baseada em evid\^encia --- nunca uma lista positiva de campos escolhidos \`a m\~ao. Selecionar atributos de menos fabrica duplica\c{c}\~ao. Em nossa captura de calibra\c{c}\~ao, remover o bloco de recurso inteiro para simplificar o \emph{hash} criou \textbf{517.000 falsos grupos duplicados} apenas no \texttt{k8sclusterreceiver}.
+A identidade deve incluir o registro \textbf{inteiro} por padr\~ao e remover apenas uma lista curta de campos comprovadamente seguros para ignorar, em vez de escolher manualmente s\'o alguns campos para entrar no \emph{hash}. Deixar campos de fora sem crit\'erio faz registros diferentes parecerem id\^enticos e fabrica duplica\c{c}\~ao falsa. Em nossa captura de calibra\c{c}\~ao, remover o bloco de recurso inteiro para simplificar o \emph{hash} criou \textbf{517.000 falsos grupos duplicados} apenas no \texttt{k8sclusterreceiver}.
 
 Tr\^es regras mant\^em a identidade honesta:
 \begin{itemize}

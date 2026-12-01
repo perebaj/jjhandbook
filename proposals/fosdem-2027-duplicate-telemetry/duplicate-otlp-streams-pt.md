@@ -46,7 +46,7 @@ exigido em **duas janelas consecutivas**. Por construção, o erro de estimativa
 
 A aritmética de `total / unique` é direta; decidir *quando dois registros OTLP representam a mesma medição* é onde moram os bugs sutis.
 
-A identidade deve ser um hash canônico sobre o registro **inteiro** com uma lista curta de exclusões baseada em evidência — nunca uma lista positiva de campos escolhidos à mão. Selecionar atributos de menos fabrica duplicação. Em nossa captura de calibração, remover o bloco de recurso inteiro para simplificar o hash criou **517.000 falsos grupos duplicados** apenas no `k8sclusterreceiver`.
+A identidade deve incluir o registro **inteiro** por padrão e remover apenas uma lista curta de campos comprovadamente seguros para ignorar, em vez de escolher manualmente só alguns campos para entrar no hash. Deixar campos de fora sem critério faz registros diferentes parecerem idênticos e fabrica duplicação falsa. Em nossa captura de calibração, remover o bloco de recurso inteiro para simplificar o hash criou **517.000 falsos grupos duplicados** apenas no `k8sclusterreceiver`.
 
 Três regras mantêm a identidade honesta:
 
