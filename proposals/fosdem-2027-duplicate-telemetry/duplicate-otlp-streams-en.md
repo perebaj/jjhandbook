@@ -92,7 +92,7 @@ Two interacting design choices caused these eviction storms. First, the sweep dr
 
 Three independent changes eliminated the storms:
 
-1. **Hysteresis:** Drop the drain watermark from `0.9` to `0.7`, so each sweep buys a full minute of headroom instead of sub-second relief.
+1. **Deeper drain target:** Drop the drain watermark from `0.9` to `0.7`, so each sweep buys a full minute of headroom instead of sub-second relief.
 2. **Smaller forced-spill sketches:** Trackers evicted early by the global budget spill into $p = 12$ sketches (4 KB instead of 16 KB). The 3-sigma bound widens from 2.4% to 4.8%, still comfortably inside the 20% margin of the 1.2× threshold, while cutting spill-storm memory by 4×.
 3. **Rate-limited logging, unthrottled metrics:** Cap the spill warning log at one aggregated line per minute while recording every sweep in an OTel counter.
 

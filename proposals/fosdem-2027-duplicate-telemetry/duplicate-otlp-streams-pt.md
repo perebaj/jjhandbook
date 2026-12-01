@@ -92,7 +92,7 @@ Duas decisões interagiram para causar essa tempestade de despejos. Primeiro, a 
 
 Três mudanças independentes resolveram o quadro:
 
-1. **Histerese:** Reduzir a marca d'água de drenagem de `0,9` para `0,7`, comprando um minuto inteiro de fôlego por varredura em vez de frações de segundo.
+1. **Drenagem mais profunda (folga de memória):** Reduzir o alvo de drenagem de `0,9` para `0,7`, comprando um minuto inteiro de fôlego por varredura em vez de frações de segundo.
 2. **Sketches menores no despejo forçado:** Rastreadores promovidos cedo pelo orçamento global usam $p = 12$ (4 KB em vez de 16 KB). A margem de $3\sigma$ sobe de 2,4% para 4,8%, ainda confortavelmente dentro da folga de 20% do limiar 1,2×, cortando em 4× o impacto de memória das rajadas.
 3. **Logs com rate-limit, métricas livres:** Limitar o log de aviso a uma linha agregada por minuto, mantendo um contador OTel sem limite para toda varredura.
 

@@ -164,7 +164,7 @@ Duas decis\~oes interagiram para causar essa tempestade de despejos. Primeiro, a
 
 Tr\^es mudan\c{c}as independentes resolveram o quadro:
 \begin{enumerate}
-  \item \textbf{Histerese:} Reduzir a marca d'\'agua de drenagem de $0{,}9$ para $0{,}7$, comprando um minuto inteiro de f\^olego por varredura em vez de fra\c{c}\~oes de segundo.
+  \item \textbf{Drenagem mais profunda (folga de mem\'oria):} Reduzir o alvo de drenagem de $0{,}9$ para $0{,}7$, comprando um minuto inteiro de f\^olego por varredura em vez de fra\c{c}\~oes de segundo.
   \item \textbf{\emph{Sketches} menores no despejo for\c{c}ado:} Rastreadores promovidos cedo pelo or\c{c}amento global usam $p = 12$ (4~KB em vez de 16~KB). A margem de $3\sigma$ sobe de $2{,}4\%$ para $4{,}8\%$, ainda confortavelmente dentro da folga de $20\%$ do limiar $1{,}2\times$, cortando em $4\times$ o impacto de mem\'oria das rajadas.
   \item \textbf{Logs com \emph{rate-limit}, m\'etricas livres:} Limitar o log de aviso a uma linha agregada por minuto, mantendo um contador OTel sem limite para toda varredura.
 \end{enumerate}
@@ -208,7 +208,7 @@ Tr\^es limites honestos permanecem em aberto:
 \noindent\textbf{Trilha:} Monitoring \& Observability Devroom (domingo, 31 de jan de 2027 --- 25~min + 5~min Q\&A). \textbf{Prazo do CfP:} 2 de dezembro de 2026.
 
 \vspace{0.35em}
-\noindent\textbf{O que a plateia leva para casa:} (1)~regras de \emph{hash} can\^onico OTLP e exclus\~ao baseada em evid\^encia de carimbos do Collector; (2)~o h\'ibrido conjunto exato + HLL com margem conservadora de $3\sigma$, or\c{c}amento global de mem\'oria e histerese em 70\%; (3)~otimiza\c{c}\~oes de caminho cr\'itico em Go (memoiza\c{c}\~ao de recurso por bloco e chaves \texttt{struct}) abaixo de 500~ns/registro; e (4)~por que corrigir a topologia sempre vence processadores de deduplica\c{c}\~ao.
+\noindent\textbf{O que a plateia leva para casa:} (1)~regras de \emph{hash} can\^onico OTLP e exclus\~ao baseada em evid\^encia de carimbos do Collector; (2)~o h\'ibrido conjunto exato + HLL com margem conservadora de $3\sigma$, or\c{c}amento global de mem\'oria e drenagem segura at\'e 70\%; (3)~otimiza\c{c}\~oes de caminho cr\'itico em Go (memoiza\c{c}\~ao de recurso por bloco e chaves \texttt{struct}) abaixo de 500~ns/registro; e (4)~por que corrigir a topologia sempre vence processadores de deduplica\c{c}\~ao.
 
 \begin{thebibliography}{9}
 \footnotesize

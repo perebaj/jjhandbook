@@ -164,7 +164,7 @@ Two interacting design choices caused these eviction storms. First, the sweep dr
 
 Three independent changes eliminated the storms:
 \begin{enumerate}
-  \item \textbf{Hysteresis:} Drop the drain watermark from $0.9$ to $0.7$, so each sweep buys a full minute of headroom instead of sub-second relief.
+  \item \textbf{Deeper drain target:} Drop the drain watermark from $0.9$ to $0.7$, so each sweep buys a full minute of headroom instead of sub-second relief.
   \item \textbf{Smaller forced-spill sketches:} Trackers evicted early by the global budget spill into $p = 12$ sketches (4~KB instead of 16~KB). The 3-sigma bound widens from $2.4\%$ to $4.8\%$, still comfortably inside the $20\%$ margin of the $1.2\times$ threshold, while cutting spill-storm memory by $4\times$.
   \item \textbf{Rate-limited logging, unthrottled metrics:} Cap the spill warning log at one aggregated line per minute while recording every sweep in an OTel counter.
 \end{enumerate}
@@ -208,7 +208,7 @@ Three honest limitations remain open:
 \noindent\textbf{Track:} Monitoring \& Observability Devroom (Sunday, Jan 31, 2027 --- 25~min + 5~min Q\&A). \textbf{CfP Deadline:} December 2, 2026.
 
 \vspace{0.35em}
-\noindent\textbf{Takeaways for attendees:} (1)~canonical OTLP record-hashing rules and evidence-backed collector exclusion lists; (2)~the exact-set + HLL hybrid with 3-sigma conservative bounds, global memory budget, and 70\% hysteresis; (3)~Go hot-path techniques (block-level resource-hash memoization, struct map keys) keeping throughput under 500~ns/record; and (4)~why topology fixes beat deduplication processors.
+\noindent\textbf{Takeaways for attendees:} (1)~canonical OTLP record-hashing rules and evidence-backed collector exclusion lists; (2)~the exact-set + HLL hybrid with 3-sigma conservative bounds, global memory budget, and a 70\% drain threshold; (3)~Go hot-path techniques (block-level resource-hash memoization, struct map keys) keeping throughput under 500~ns/record; and (4)~why topology fixes beat deduplication processors.
 
 \begin{thebibliography}{9}
 \footnotesize
