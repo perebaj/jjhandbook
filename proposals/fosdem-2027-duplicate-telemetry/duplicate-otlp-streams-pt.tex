@@ -156,11 +156,11 @@ A produ\c{c}\~ao exp\^os a lacuna de imediato. Frotas reais de telemetria t\^em 
 
 A falha era estrutural: \texttt{volume\_floor} limitava o pior caso de \emph{uma} chave, n\~ao a soma entre todas. A corre\c{c}\~ao introduziu um segundo teto determin\'istico: \texttt{global\_exact\_entry\_budget} (padr\~ao de 5.000.000 de entradas, $\approx 175$~MiB somando chaves, janelas e perfis), aliado \`a redu\c{c}\~ao de \texttt{volume\_floor} de 100.000 para 20.000. Sempre que uma nova entrada estouraria o or\c{c}amento global, o motor despeja antecipadamente os maiores conjuntos exatos em \emph{sketches} HLL. A mem\'oria passou a ser limitada por configura\c{c}\~ao, n\~ao pela cardinalidade recebida.
 
-\section{Falha 2: \emph{Spill Thrash} sob cardinalidade real}
+\section{Falha 2: Tempestade de despejos perto do teto}
 
 O or\c{c}amento global evitou OOMs no \emph{rollout} seguinte, mas n\~ao saiu barato. Perto do fim de cada janela de 15 minutos, a varredura de despejo (\texttt{spillLargest}) passou a disparar a cada poucos segundos --- acumulando 37, 76, 179, 455, 1.067, 2.009, 2.696 e 3.125 rastreadores despejados em cerca de um minuto.
 
-Duas decis\~oes interagiram para criar o \emph{thrash}. Primeiro, a varredura drenava o conjunto exato apenas at\'e uma \textbf{marca d'\'agua de 90\%}, deixando folga t\~ao curta que o fluxo cont\'inuo enchia a lacuna em menos de um segundo. Segundo, cada rastreador despejado alocava um HyperLogLog completo de $p = 14$ (16~KB). Despejar milhares de rastreadores em rajada criava uma tempestade secund\'aria de aloca\c{c}\~oes, enquanto gravar um log de aviso sem limite a cada varredura transformava o pr\'oprio detector em um problema de volume de logs.
+Duas decis\~oes interagiram para causar essa tempestade de despejos. Primeiro, a varredura drenava o conjunto exato apenas at\'e uma \textbf{marca d'\'agua de 90\%}, deixando folga t\~ao curta que o fluxo cont\'inuo enchia a lacuna em menos de um segundo. Segundo, cada rastreador despejado alocava um HyperLogLog completo de $p = 14$ (16~KB). Despejar milhares de rastreadores em rajada criava uma tempestade secund\'aria de aloca\c{c}\~oes, enquanto gravar um log de aviso sem limite a cada varredura transformava o pr\'oprio detector em um problema de volume de logs.
 
 Tr\^es mudan\c{c}as independentes resolveram o quadro:
 \begin{enumerate}
@@ -186,7 +186,7 @@ Pico de mem\'oria (teto 2~GiB) & 2.048~MiB (100\%) & 1.789~MiB (87\%) \\
 Fila pendente ao parar carga & 44.231 msgs & 0 msgs \\
 \bottomrule
 \end{tabularx}
-\caption{Comparativo antes/depois do \emph{spill thrash} em teste de carga de 17 minutos em taxa 1$\times$ de produ\c{c}\~ao (medido em novembro de 2026).}
+\caption{Comparativo antes/depois da corre\c{c}\~ao das tempestades de despejo em teste de carga de 17 minutos em taxa 1$\times$ de produ\c{c}\~ao (medido em novembro de 2026).}
 \label{tab:spill}
 \end{table}
 

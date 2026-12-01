@@ -84,11 +84,11 @@ A produção expôs a lacuna de imediato. Frotas reais de telemetria têm cauda 
 
 A falha era estrutural: `volume_floor` limitava o pior caso de *uma* chave, não a soma entre todas. A correção introduziu um segundo teto determinístico: `global_exact_entry_budget` (padrão de 5.000.000 de entradas, ~175 MiB somando chaves, janelas e perfis), aliado à redução de `volume_floor` de 100.000 para 20.000. Sempre que uma nova entrada estouraria o orçamento global, o motor despeja antecipadamente os maiores conjuntos exatos em sketches HLL. A memória passou a ser limitada por configuração, não pela cardinalidade recebida.
 
-## V. Falha 2: *Spill Thrash* sob cardinalidade real
+## V. Falha 2: Tempestade de despejos perto do teto
 
 O orçamento global evitou OOMs no rollout seguinte, mas não saiu barato. Perto do fim de cada janela de 15 minutos, a varredura de despejo (`spillLargest`) passou a disparar a cada poucos segundos — acumulando 37, 76, 179, 455, 1.067, 2.009, 2.696 e 3.125 rastreadores despejados em cerca de um minuto.
 
-Duas decisões interagiram para criar o thrash. Primeiro, a varredura drenava o conjunto exato apenas até uma **marca d'água de 90%**, deixando folga tão curta que o fluxo contínuo enchia a lacuna em menos de um segundo. Segundo, cada rastreador despejado alocava um HyperLogLog completo de $p = 14$ (16 KB). Despejar milhares de rastreadores em rajada criava uma tempestade secundária de alocações, enquanto gravar um log de aviso sem limite a cada varredura transformava o próprio detector em um problema de volume de logs.
+Duas decisões interagiram para causar essa tempestade de despejos. Primeiro, a varredura drenava o conjunto exato apenas até uma **marca d'água de 90%**, deixando folga tão curta que o fluxo contínuo enchia a lacuna em menos de um segundo. Segundo, cada rastreador despejado alocava um HyperLogLog completo de $p = 14$ (16 KB). Despejar milhares de rastreadores em rajada criava uma tempestade secundária de alocações, enquanto gravar um log de aviso sem limite a cada varredura transformava o próprio detector em um problema de volume de logs.
 
 Três mudanças independentes resolveram o quadro:
 
@@ -106,7 +106,7 @@ Reproduzida de ponta a ponta em um teste de carga em contêiner de 17 minutos cr
 | Pico de memória (teto 2 GiB) | 2.048 MiB (100%) | 1.789 MiB (87%) |
 | Fila pendente ao parar carga | 44.231 msgs | 0 msgs |
 
-*Tabela 3: Comparativo antes/depois do spill thrash em teste de carga de 17 minutos em taxa 1× de produção (medido em novembro de 2026).*
+*Tabela 3: Comparativo antes/depois da correção das tempestades de despejo em teste de carga de 17 minutos em taxa 1× de produção (medido em novembro de 2026).*
 
 ## VI. Desempenho em Go e limites honestos
 

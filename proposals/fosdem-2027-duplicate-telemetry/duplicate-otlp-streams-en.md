@@ -84,13 +84,13 @@ Production exposed the gap immediately. Real telemetry fleets exhibit a heavy lo
 
 The flaw was structural: `volume_floor` bounded one key's worst case, not the sum across keys. The fix introduced a second, deterministic ceiling: `global_exact_entry_budget` (default 5,000,000 entries, ~175 MiB across all keys, windows, and profiles), paired with lowering `volume_floor` from 100,000 to 20,000. Whenever a new entry would push the running total over budget, the engine early-spills the largest exact-set trackers into HLL sketches. Memory became bounded by configuration rather than by how many keys happened to show up.
 
-## V. Failure 2: Spill Thrash at Production Cardinality
+## V. Failure 2: Eviction Storms Near the Memory Ceiling
 
-The global budget prevented OOMs on the next rollout, but it did not hold cheaply. Late in each 15-minute window, the eviction sweep (`spillLargest`) began firing every few seconds — tracking 37, 76, 179, 455, 1,067, 2,009, 2,696, and 3,125 spilled trackers inside a single minute.
+The global budget prevented OOMs on the next rollout, but it did not hold cheaply. Late in each 15-minute window, the eviction sweep (`spillLargest`) began firing every few seconds — tracking 37, 76, 179, 455, 1,067, 2,009, 2,696, and 3,125 evicted trackers inside a single minute.
 
-Two interacting design choices caused the thrash. First, the sweep drained exact entries only down to a **90% low-water mark**, leaving just enough headroom that sustained inflow refilled the gap in under a second. Second, every spilled tracker allocated a full $p = 14$ HyperLogLog sketch (16 KB). Spilling thousands of trackers in a burst created a secondary allocation storm, while emitting an unthrottled warning log on every sweep turned the detector itself into a log-volume hazard.
+Two interacting design choices caused these eviction storms. First, the sweep drained exact entries only down to a **90% low-water mark**, leaving just enough headroom that sustained inflow refilled the gap in under a second. Second, every evicted tracker allocated a full $p = 14$ HyperLogLog sketch (16 KB). Evicting thousands of trackers in a burst created a secondary allocation storm, while emitting an unthrottled warning log on every sweep turned the detector itself into a log-volume hazard.
 
-Three independent changes eliminated the thrash:
+Three independent changes eliminated the storms:
 
 1. **Hysteresis:** Drop the drain watermark from `0.9` to `0.7`, so each sweep buys a full minute of headroom instead of sub-second relief.
 2. **Smaller forced-spill sketches:** Trackers evicted early by the global budget spill into $p = 12$ sketches (4 KB instead of 16 KB). The 3-sigma bound widens from 2.4% to 4.8%, still comfortably inside the 20% margin of the 1.2× threshold, while cutting spill-storm memory by 4×.
@@ -106,7 +106,7 @@ Reproduced end-to-end on a containerized 17-minute load test crossing one window
 | Peak container memory (2 GiB limit) | 2,048 MiB (100%) | 1,789 MiB (87%) |
 | Pending backlog at stop | 44,231 msgs | 0 msgs |
 
-*Table 3: Spill-thrash before/after numbers on a containerized 17-minute load test at 1× production rate (measured November 2026).*
+*Table 3: Before/after numbers for the eviction-storm fix on a containerized 17-minute load test at 1× production rate (measured November 2026).*
 
 ## VI. Hot-Path Go Perf and Honest Limits
 
