@@ -1,0 +1,225 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=1.65cm,top=1.95cm,bottom=1.9cm,columnsep=0.68cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage[colorlinks=true,linkcolor=ollyforest,urlcolor=ollysprout,citecolor=ollysprout]{hyperref}
+
+% Paleta editorial adaptada para papel/revista
+\definecolor{ollyforest}{HTML}{00280E}
+\definecolor{ollysprout}{HTML}{0B7A33}
+\definecolor{ollyrule}{HTML}{C7D3C9}
+\definecolor{ollymuted}{HTML}{4A594E}
+
+\captionsetup{font={footnotesize},labelfont={bf,color=ollyforest}}
+
+% Cabecalho e rodape
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\textcolor{ollyforest}{\textbf{Detectando telemetria duplicada em voo}}}
+\fancyhead[R]{\footnotesize\textcolor{ollymuted}{Jonathan Silva \,$\cdot$\, Dezembro de 2026}}
+\fancyfoot[C]{\footnotesize\textcolor{ollymuted}{\thepage}}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{ollyrule}\leaders\hrule height \headrulewidth\hfill}}
+
+% Formatacao das secoes estilo Nature / Pesquisa FAPESP
+\titleformat{\section}
+  {\large\bfseries\color{ollyforest}}
+  {\Roman{section}.}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.15em}{0.42em}
+
+\begin{document}
+\thispagestyle{plain}
+
+\twocolumn[
+  \begin{@twocolumnfalse}
+    \noindent{\small\bfseries\textcolor{ollyforest}{FOSDEM 2027}} {\footnotesize\textcolor{ollymuted}{\,$\cdot$\, Monitoring \& Observability \hfill Dezembro de 2026}}\par
+    \vspace{0.35em}
+    \noindent{\color{ollyforest}\rule{\textwidth}{1.2pt}}\par
+    \vspace{0.85em}
+    {\fontsize{21}{25}\selectfont\bfseries\textcolor{ollyforest}{Detectando telemetria duplicada em voo}\par}
+    \vspace{0.35em}
+    {\fontsize{13}{16}\selectfont\bfseries\textcolor{ollysprout}{Detec\c{c}\~ao em fluxo com mem\'oria limitada}\par}
+    \vspace{0.55em}
+    {\normalsize\itshape\textcolor{ollymuted}{Uma configura\c{c}\~ao errada nos OpenTelemetry Collectors pode enviar a mesma telemetria v\'arias vezes pela rede, multiplicando a conta sem trazer nenhuma informa\c{c}\~ao nova. Consultar o banco de dados depois que os dados j\'a foram gravados n\~ao suporta essa conta em escala. Levar a detec\c{c}\~ao para o fluxo ao vivo em Go resolve a matem\'atica --- at\'e que dezenas de milhares de servi\c{c}os ativos, o custo oculto de mapas em Go e ondas de despejo de mem\'oria imponham duas li\c{c}\~oes duras em produ\c{c}\~ao.}\par}
+    \vspace{0.65em}
+    {\small\textbf{\textcolor{ollyforest}{Por Jonathan Silva}} \textcolor{ollymuted}{\,$\cdot$\, 30 de novembro de 2026}}\par
+    \vspace{0.75em}
+    \noindent{\color{ollyrule}\rule{\textwidth}{0.6pt}}\par
+    \vspace{1.1em}
+  \end{@twocolumnfalse}
+]
+
+\noindent A maioria das discuss\~oes sobre custo de observabilidade concentra-se em amostragem, logs verbosos demais ou r\'otulos de m\'etricas com valores \'unicos em excesso. Ainda assim, um dos problemas mais caros em um fluxo OpenTelemetry (OTLP) \'e muito mais simples: \textbf{entregar exatamente o mesmo registro mais de uma vez pela rede}. O mesmo \emph{span}, a mesma linha de log ou o mesmo ponto de m\'etrica --- com o mesmo instante de evento --- chega repetidas vezes.
+
+As causas s\~ao comuns para quem opera coletores em Kubernetes: v\'arias r\'eplicas coletando o mesmo alvo sem coordenar quem \'e o respons\'avel, um exportador antigo esquecido ap\'os uma migra\c{c}\~ao ou um coletor encaminhando o mesmo tr\'afego por dois caminhos de sa\'ida ao mesmo tempo. O resultado \'e uma conta de ingest\~ao, armazenamento e consulta multiplicada para zero informa\c{c}\~ao adicional.
+
+Esse tipo de c\'opia de rede \'e f\'acil de confundir com uma \emph{tempestade de logs}, na qual uma aplica\c{c}\~ao imprime a mesma mensagem de erro milhares de vezes em momentos diferentes. Os dois problemas t\^em causas e corre\c{c}\~oes opostas: uma tempestade de logs \'e defeito na aplica\c{c}\~ao (c\'opias com instantes distintos), enquanto a duplica\c{c}\~ao de transporte \'e defeito na configura\c{c}\~ao dos coletores (a mesma medi\c{c}\~ao com o mesmo instante exato). Detectar o defeito de configura\c{c}\~ao sem estourar a mem\'oria exige repensar onde e como contamos registros \'unicos (Tabela~\ref{tab:evolucao}).
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.28}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash\bfseries}p{3.1cm} >{\raggedright\arraybackslash}p{2.5cm} >{\raggedright\arraybackslash}p{3.8cm} >{\raggedright\arraybackslash}X @{}}
+\toprule
+Est\'agio do Projeto & Crescimento de Mem\'oria & O Que Quebrou & Mudan\c{c}a Arquitetural \\
+\midrule
+\texttt{COUNT(DISTINCT)} no banco ap\'os gravar & Cresce com total de linhas, $O(N_{\text{linhas}})$ & Banco estourou mem\'oria sobre centenas de milh\~oes de linhas & Abandonar consultas em lote; mover detec\c{c}\~ao para o fluxo ao vivo \\
+Contador em fluxo + mapas exatos em Go & Limitado por fluxo, ilimitado entre fluxos & 990~MiB de heap em cont\^einer de 1~GiB com 86.672 fluxos; trava de GC & Criar teto global de entradas exatas (5M) e reduzir piso por fluxo para 20k \\
+Teto global drenando apenas at\'e 90\% & Limitado globalmente, inst\'avel perto do teto & Despejos a cada 0,7~s, 83 avisos, aloca\c{c}\~oes de 16~KB, fila de 44k & Drenar at\'e 70\%, usar contadores de 4~KB ($p=12$) no despejo for\c{c}ado e limitar logs \\
+\emph{Hash} de recurso reaproveitado + chaves \texttt{struct} & Limitado globalmente, $<500\,$ns/registro & 30,9\% das aloca\c{c}\~oes recalculando os mesmos atributos de recurso & Calcular o \emph{hash} do recurso uma vez por bloco OTLP ($\approx 5\times$ mais r\'apido em m\'etricas) \\
+\bottomrule
+\end{tabularx}
+\caption{Evolu\c{c}\~ao do detector de telemetria duplicada, das consultas no banco ap\'os grava\c{c}\~ao at\'e um motor em fluxo escrito em Go com mem\'oria limitada.}
+\label{tab:evolucao}
+\end{table*}
+
+\section{Por que um banco de dados n\~ao resolve}
+
+A maneira mais natural de procurar registros duplicados \'e consultar o banco de observabilidade depois que os dados j\'a chegaram: agrupar por sinal, escopo e servi\c{c}o em uma janela de tempo e calcular \texttt{count() / count(DISTINCT record\_hash)}. Em um ambiente pequeno, isso funciona. Em volume real de telemetria, desmorona.
+
+Verificar unicidade exata sobre cada registro exige mem\'oria proporcional ao n\'umero de linhas da janela, $O(N_{\text{linhas}})$. Somando \emph{traces}, logs e m\'etricas, uma opera\c{c}\~ao grande facilmente produz centenas de milh\~oes de registros por janela --- em taxas pr\'oximas de 15,6~bilh\~oes de registros por dia ($\approx 180.000$ registros/s no total, com m\'etricas atingindo picos de 148.000 pontos/s). Nenhum banco anal\'itico compartilhado comporta gigabytes de tabelas de \emph{hash} por consulta apenas para descobrir se um exportador foi duplicado, e rodar a verifica\c{c}\~ao em lotes semanais atrasa a detec\c{c}\~ao em dias.
+
+Mover a pergunta para o fluxo de entrada inverte o problema. Cada registro passa pela rede uma \'unica vez. Em vez de guardar registros ou comparar pares, o detector mant\'em apenas dois n\'umeros por fluxo $(\text{sinal}, \text{escopo}, \text{servi\c{c}o})$ em uma janela fixa de 15 minutos:
+\begin{enumerate}
+  \item \texttt{total}: contagem inteira exata de registros eleg\'iveis.
+  \item \texttt{unique}: contagem estimada de registros distintos, mantida por um pequeno contador probabil\'istico de tamanho fixo (um \emph{sketch}) baseado no algoritmo HyperLogLog (HLL)~\cite{flajolet2007}.
+\end{enumerate}
+
+O fator de duplica\c{c}\~ao \'e simplesmente $\text{total} / \text{unique}$. Fator $1{,}0$ significa que cada registro trouxe informa\c{c}\~ao nova; fator $N$ significa que cada medi\c{c}\~ao foi paga $N$ vezes. Como os processadores de lote dos coletores normalmente descarregam a cada poucos segundos, c\'opias chegam com uma pequena diferen\c{c}a $\Delta t$ entre si; escolher uma janela $W$ muito maior que $\Delta t$ (por exemplo, $W = 900\text{ s}$) mant\'em a fra\c{c}\~ao de pares divididos na fronteira perto de $\Delta t / W$, na casa de poucos por cento.
+
+O HyperLogLog usa $m = 2^p$ registradores de 1~byte (16~KB para $p = 14$, com erro padr\~ao relativo $\mathrm{RSE} \approx 1{,}04/\sqrt{m} \approx 0{,}81\%$). Como essa estimativa pode errar um pouco para menos ou para mais --- e subestimar o denominador inflaria artificialmente a raz\~ao ---, protegemos contra falsos positivos empurrando o denominador para cima em tr\^es desvios-padr\~ao:
+\begin{equation*}
+  \frac{\text{total}}{\hat{u} \times (1 + 3 \cdot \mathrm{RSE})} \ge 1{,}2
+\end{equation*}
+exigido em \textbf{duas janelas consecutivas}. Por constru\c{c}\~ao, o erro de estimativa pode atrasar um caso lim\'itrofe perto de $1{,}2\times$, mas \emph{jamais} inventa um alarme falso em um fluxo saud\'avel.
+
+\section{Identidade \'e a parte mais dif\'icil}
+
+A aritm\'etica de $\text{total} / \text{unique}$ \'e direta; decidir \emph{quando dois registros OTLP representam a mesma medi\c{c}\~ao} \'e onde moram os bugs sutis.
+
+A identidade deve incluir o registro \textbf{inteiro} por padr\~ao e remover apenas uma lista curta de campos comprovadamente seguros para ignorar, em vez de escolher manualmente s\'o alguns campos para entrar no \emph{hash}. Deixar campos de fora sem crit\'erio faz registros diferentes parecerem id\^enticos e fabrica duplica\c{c}\~ao falsa. Em nossa captura de calibra\c{c}\~ao, ignorar todos os atributos de \texttt{Resource} do OTLP (os metadados que identificam a origem do dado, como \texttt{k8s.pod.name} e \texttt{k8s.namespace.name}) para simplificar o \emph{hash} fez medi\c{c}\~oes de pods distintos colidirem e criou \textbf{517.000 falsos grupos duplicados} apenas no \texttt{k8sclusterreceiver}.
+
+Tr\^es regras mant\^em a identidade honesta:
+\begin{itemize}
+  \item \textbf{Ordem can\^onica de atributos:} Mapas de atributos OTLP n\~ao garantem ordem de serializa\c{c}\~ao, e dois Collectors podem emitir os mesmos atributos em ordens distintas. As chaves precisam ser ordenadas antes do \emph{hash} para que a identidade dependa do conte\'udo, n\~ao da serializa\c{c}\~ao.
+  \item \textbf{O \emph{timestamp} de evento fica na identidade:} Apenas registros com \emph{timestamp} de evento positivo entram na contagem (o \emph{timestamp} de observa\c{c}\~ao local do coletor n\~ao serve, pois cada coletor carimba seu pr\'oprio rel\'ogio). Manter o instante exato do evento no \emph{hash} separa c\'opias de rede (mesmo nanossegundo) de mensagens repetidas pela aplica\c{c}\~ao em momentos diferentes.
+  \item \textbf{Dois perfis de identidade em camadas:} Todo registro \'e calculado no perfil \emph{Exato} (registro completo, recurso e \emph{timestamp} inclu\'idos), pegando \emph{fan-out} de \emph{gateway} e exportadores duplicados. Registros oriundos de receptores do Collector (\texttt{prometheusreceiver}, \texttt{k8sclusterreceiver}) tamb\'em passam pelo perfil \emph{Sem Carimbo do Collector}, excluindo chaves de mensageiro carimbadas pelo \texttt{resourcedetection} (\texttt{host.*}, \texttt{k8s.node.*}, \texttt{os.*}).
+\end{itemize}
+
+A lista de exclus\~oes obedece estritamente \`a evid\^encia de \emph{replay}: chaves exclu\'idas devem identificar o \emph{mensageiro}, jamais o alvo medido. Em 200 grupos amostrados de \emph{fan-out} de \emph{scrapers}, \texttt{host.*} e \texttt{k8s.node.*} variaram em 200 de 200 grupos, enquanto \texttt{k8s.cluster.name}, \texttt{cloud.availability\_zone} e \texttt{service.instance.id} variaram em zero --- portanto zona e \emph{cluster} permaneceram na identidade. Crucialmente, o perfil sem carimbo nunca se aplica a escopos de SDK, onde \texttt{host.*} descreve a pr\'opria inst\^ancia da aplica\c{c}\~ao.
+
+\section{Por que bancos de s\'eries temporais n\~ao salvam voc\^e}
+
+Uma rea\c{c}\~ao comum de quem opera m\'etricas \'e perguntar: \emph{``Bancos de s\'eries temporais j\'a n\~ao bloqueiam amostras duplicadas no mesmo timestamp?''} Bloqueiam --- mas apenas sob uma condi\c{c}\~ao r\'igida que topologias de OpenTelemetry Collectors quebram com facilidade: \textbf{todos os r\'otulos (\emph{labels}) das duas amostras precisam ser id\^enticos} (Tabela~\ref{tab:tsdb}).
+
+No Prometheus, Mimir, Thanos e VictoriaMetrics, a trava de \emph{timestamp} \'unico atua \emph{por s\'erie temporal} (nome da m\'etrica + conjunto exato de r\'otulos). Quando dois Collectors em \emph{nodes} diferentes do Kubernetes coletam o mesmo alvo e aplicam \texttt{resourcedetection} (\texttt{host.name}, \texttt{k8s.node.name}), promover esses atributos para r\'otulos transforma a c\'opia em uma \textbf{s\'erie temporal totalmente nova}. Nenhum conflito de \emph{timestamp} dispara, a cardinalidade de s\'eries ativas dobra e agrega\c{c}\~oes como \texttt{sum(rate(...))} passam a exibir o dobro do tr\'afego real.
+
+Mesmo quando os r\'otulos \emph{s\~ao} id\^enticos, a deduplica\c{c}\~ao no banco tem tr\^es limites estruturais: (1)~os mecanismos de alta disponibilidade no Mimir (\texttt{ha\_tracker}) e no Thanos (\texttt{--query.replica-label}) exigem configura\c{c}\~ao expl\'icita de r\'otulos de \emph{cluster} e r\'eplica --- exportadores duplicados por acidente passam direto; (2)~o Thanos deduplica s\'o na consulta e o VictoriaMetrics durante compacta\c{c}\~oes em segundo plano, ou seja, o tr\'afego redundante ainda atravessa rede e ingest\~ao; e (3)~logs e \emph{traces} em bancos \emph{append-only} (ClickHouse, Loki, Tempo) n\~ao t\^em nenhuma trava de \emph{timestamp} \'unico.
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.26}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash\bfseries}p{2.7cm} >{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{4.1cm} >{\raggedright\arraybackslash}X @{}}
+\toprule
+Backend & Mesmos R\'otulos + Mesmo Timestamp & Atributos Diferentes do Collector (\texttt{host.*}, \texttt{k8s.node.*}) & Ponto Cego Operacional \\
+\midrule
+Prometheus (TSDB + OTLP) & Mesmo valor ignorado; valor distinto rejeitado (\texttt{ErrDuplicateSample\allowbreak ForTimestamp}) & Atributos promovidos criam uma \textbf{nova s\'erie}; sem colis\~ao & S\'o por s\'erie; apenas m\'etricas; duplicatas ainda chegam na ingest\~ao \\
+Grafana Mimir & Distribuidor rejeita amostras conflitantes no mesmo \emph{timestamp} & Tratadas como s\'eries distintas se r\'otulos HA n\~ao baterem & \texttt{ha\_tracker} exige r\'otulos expl\'icitos \texttt{cluster} + \texttt{\_\_replica\_\_} \\
+Thanos & Deduplica\c{c}\~ao na consulta mescla \emph{timestamps} id\^enticos de HA & Recusa mesclar se \emph{qualquer} r\'otulo al\'em de \texttt{replica} diferir & Ambas as c\'opias s\~ao ingeridas e gravadas; exige \texttt{--query.replica-label} exato \\
+VictoriaMetrics & Com \texttt{-dedup.minScrapeInterval}, mant\'em \emph{timestamp} mais novo (maior valor no empate) & S\'o deduplica conjuntos de r\'otulos id\^enticos; \emph{nodes} distintos ficam separados & Exige intervalo expl\'icito; tr\'afego redundante ainda cruza a ingest\~ao \\
+ClickHouse / Loki / Tempo & Armazenamento \emph{append-only} aceita c\'opias byte-id\^enticas & Toda c\'opia \'e gravada e consultada & N\~ao existe trava de \emph{timestamp} \'unico para logs ou \emph{spans} \\
+\bottomrule
+\end{tabularx}
+\caption{Como os principais \emph{backends} open source de observabilidade reagem a telemetria duplicada no mesmo \emph{timestamp}, e por que carimbos do Collector criam um ponto cego silencioso. Comportamento e par\^ametros verificados na documenta\c{c}\~ao oficial em dezembro de 2026.}
+\label{tab:tsdb}
+\end{table*}
+
+\section{Falha 1: ``Poucos MBs'' era mentira}
+
+O documento de projeto inicial afirmava que a mem\'oria ficaria na casa de ``poucos megabytes''. Essa conta precificou apenas os \emph{sketches} HyperLogLog e esqueceu o conjunto exato.
+
+Abaixo de um piso por chave (\texttt{volume\_floor}, originalmente 100.000 registros por janela), o erro do HLL domina o limiar de $1{,}2\times$; por isso, chaves pequenas eram contadas exatamente em um \texttt{map[uint64]struct\{\}} em Go com erro zero. No papel, uma chave de 8~bytes parece barata. Em Go 64~bits, somando cabe\c{c}alhos de \emph{buckets} e fator de carga, cada entrada viva custa na pr\'atica \textbf{$\approx 35$~bytes}~\cite{gomap}.
+
+A produ\c{c}\~ao exp\^os a lacuna de imediato. Frotas reais de telemetria t\^em cauda longa pesada: \textbf{86.672 chaves rastreadas}, milhares delas estacionadas na casa das dezenas de milhares de registros por janela --- grandes o bastante para segurar mapas pesados, pequenas o bastante para nunca cruzar o piso de promo\c{c}\~ao de 100.000 registros. Ainda na primeira janela de 15 minutos, \texttt{go.memory.used} atingiu \textbf{990~MiB contra um limite de 1~GiB}. O coletor de lixo (GC) rodou quase sem parar tentando segurar o teto e a vaz\~ao desabou bem abaixo da taxa de chegada.
+
+A falha era estrutural: \texttt{volume\_floor} limitava o pior caso de \emph{uma} chave, n\~ao a soma entre todas. A corre\c{c}\~ao introduziu um segundo teto determin\'istico: \texttt{global\_exact\_entry\_budget} (padr\~ao de 5.000.000 de entradas, $\approx 175$~MiB somando chaves, janelas e perfis), aliado \`a redu\c{c}\~ao de \texttt{volume\_floor} de 100.000 para 20.000. Sempre que uma nova entrada estouraria o or\c{c}amento global, o motor executa uma \textbf{varredura de despejo}: seleciona os maiores mapas exatos em mem\'oria e os converte antecipadamente em \emph{sketches} HyperLogLog compactos at\'e o total cair abaixo de um alvo de drenagem. A mem\'oria passou a ser limitada por configura\c{c}\~ao, n\~ao pela cardinalidade recebida.
+
+\section{Falha 2: Tempestade de despejos perto do teto}
+
+O or\c{c}amento global evitou OOMs no \emph{rollout} seguinte, mas n\~ao saiu barato. Perto do fim de cada janela de 15 minutos, essa varredura de despejo (convertendo os maiores mapas exatos em \emph{sketches}) passou a disparar a cada poucos segundos --- acumulando 37, 76, 179, 455, 1.067, 2.009, 2.696 e 3.125 rastreadores despejados em cerca de um minuto.
+
+Duas decis\~oes interagiram para causar essa tempestade de despejos. Primeiro, a varredura drenava o conjunto exato apenas at\'e uma \textbf{marca d'\'agua de 90\%}, deixando folga t\~ao curta que o fluxo cont\'inuo enchia a lacuna em menos de um segundo. Segundo, cada rastreador despejado alocava um HyperLogLog completo de $p = 14$ (16~KB). Despejar milhares de rastreadores em rajada criava uma tempestade secund\'aria de aloca\c{c}\~oes, enquanto gravar um log de aviso sem limite a cada varredura transformava o pr\'oprio detector em um problema de volume de logs.
+
+Tr\^es mudan\c{c}as independentes resolveram o quadro:
+\begin{enumerate}
+  \item \textbf{Drenagem mais profunda (folga de mem\'oria):} Reduzir o alvo de drenagem de $0{,}9$ para $0{,}7$, comprando um minuto inteiro de f\^olego por varredura em vez de fra\c{c}\~oes de segundo.
+  \item \textbf{\emph{Sketches} menores no despejo for\c{c}ado:} Rastreadores promovidos cedo pelo or\c{c}amento global usam $p = 12$ (4~KB em vez de 16~KB). A margem de $3\sigma$ sobe de $2{,}4\%$ para $4{,}8\%$, ainda confortavelmente dentro da folga de $20\%$ do limiar $1{,}2\times$, cortando em $4\times$ o impacto de mem\'oria das rajadas.
+  \item \textbf{Logs com \emph{rate-limit}, m\'etricas livres:} Limitar o log de aviso a uma linha agregada por minuto, mantendo um contador OTel sem limite para toda varredura.
+\end{enumerate}
+
+Reproduzida de ponta a ponta em um teste de carga em cont\^einer de 17 minutos cruzando um fechamento de janela (Tabela~\ref{tab:spill}), a corre\c{c}\~ao elevou o menor intervalo entre varreduras de 0,7~s para mais de um minuto e zerou uma fila pendente de 44.231 mensagens.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\columnwidth}{@{} >{\raggedright\arraybackslash}X r r @{}}
+\toprule
+M\'etrica (Teste de Carga 17~min) & Antes & Depois \\
+\midrule
+Marca d'\'agua / HLL for\c{c}ado & 0,9 / $p=14$ & 0,7 / $p=12$ \\
+Linhas de aviso de despejo & 83 & 9 \\
+Menor intervalo entre varreduras & 0,7~s & 60,1~s \\
+Pico de mem\'oria (teto 2~GiB) & 2.048~MiB (100\%) & 1.789~MiB (87\%) \\
+Fila pendente ao parar carga & 44.231 msgs & 0 msgs \\
+\bottomrule
+\end{tabularx}
+\caption{Comparativo antes/depois da corre\c{c}\~ao das tempestades de despejo em teste de carga de 17 minutos em taxa 1$\times$ de produ\c{c}\~ao (medido em novembro de 2026).}
+\label{tab:spill}
+\end{table}
+
+\section{Desempenho em Go e limites honestos}
+
+Com a mem\'oria domada, a CPU voltou a ser o gargalo sob nosso or\c{c}amento de $2\,\mu\text{s}$/registro. O perfilamento em lotes com formato de produ\c{c}\~ao (1.700 pontos de m\'etrica por mensagem compartilhando 14 atributos de recurso) revelou $30{,}9\%$ das aloca\c{c}\~oes e $21\%$ da CPU gastas recalculando os mesmos atributos de recurso para cada ponto do lote.
+
+Calcular um \texttt{ResourceHasher} uma \'unica vez por bloco OTLP e clonar seu estado por registro derrubou o \emph{hash} de m\'etricas de \textbf{$\approx 1.200$~ns para 225~ns/registro} --- ganho de cerca de $5\times$ e metade das aloca\c{c}\~oes, validado por testes de propriedade contra o caminho ing\^enuo sob ordens embaralhadas de atributos. Dois ajustes adicionais em Go refor\c{c}aram o ganho: trocar chaves de mapa baseadas em \emph{strings} concatenadas com NUL pela pr\'opria \texttt{struct} compar\'avel (\texttt{map[Key]*keyState}) cortou \texttt{B/op} em 16,6--29,7\%, e reutilizar \emph{buffers} em \emph{pool} com \texttt{slices.SortFunc} eliminou a reflex\~ao na ordena\c{c}\~ao. Entre \emph{traces}, logs e m\'etricas, \texttt{Engine.Apply} sustenta 382--452~ns/registro.
+
+Tr\^es limites honestos permanecem em aberto:
+\begin{itemize}
+  \item \textbf{Sem justi\c{c}a por \emph{tenant}:} Um or\c{c}amento global compartilhado permite que uma organiza\c{c}\~ao ``baleia'' de alt\'issima cardinalidade expulse cedo o conjunto exato de uma organiza\c{c}\~ao pequena. Particionar consumidores por prefixo de \emph{tenant} \'e o caminho natural quando o isolamento for necess\'ario.
+  \item \textbf{Restri\c{c}\~ao de r\'eplica \'unica por consumidor:} Rodar duas r\'eplicas no mesmo consumidor divide c\'opias duplicadas entre processos, rebaixando silenciosamente $\text{total} / \text{unique}$ abaixo do limiar de disparo --- uma falha mais discreta que um \emph{crash}, pois nada quebra visivelmente.
+  \item \textbf{Nunca ``corrija'' com processador de deduplica\c{c}\~ao:} Um processador de deduplica\c{c}\~ao no Collector mascara a m\'a configura\c{c}\~ao, adiciona estado custoso ao \emph{pipeline} e n\~ao enxerga c\'opias entre inst\^ancias independentes. A corre\c{c}\~ao correta \'e sempre remover a rota redundante ou ajustar a elei\c{c}\~ao de l\'ider.
+\end{itemize}
+
+\section*{Resumo da Proposta para o FOSDEM 2027}
+
+\noindent\textbf{Trilha:} Monitoring \& Observability Devroom (domingo, 31 de jan de 2027 --- 25~min + 5~min Q\&A). \textbf{Prazo do CfP:} 2 de dezembro de 2026.
+
+\vspace{0.35em}
+\noindent\textbf{O que a plateia leva para casa:} (1)~regras de \emph{hash} can\^onico OTLP e exclus\~ao baseada em evid\^encia de carimbos do Collector; (2)~o h\'ibrido conjunto exato + HLL com margem conservadora de $3\sigma$, or\c{c}amento global de mem\'oria e drenagem segura at\'e 70\%; (3)~otimiza\c{c}\~oes de caminho cr\'itico em Go (memoiza\c{c}\~ao de recurso por bloco e chaves \texttt{struct}) abaixo de 500~ns/registro; e (4)~por que corrigir a topologia sempre vence processadores de deduplica\c{c}\~ao.
+
+\begin{thebibliography}{9}
+\footnotesize
+\bibitem{flajolet2007}
+Flajolet, P., Fusy, \'E., Gandouet, O. \& Meunier, F. HyperLogLog: the analysis of a near-optimal cardinality estimation algorithm. \emph{DMTCS Proc. (AofA '07)} \textbf{AH}, 127--146 (2007).
+
+\bibitem{otlp}
+OpenTelemetry Specification. \emph{OTLP Protocol and Semantic Conventions} (Resource Detection \& Collector Receivers). CNCF (2026).
+
+\bibitem{gomap}
+Go Runtime Authors. \emph{SwissTable / Map Implementation and Memory Overhead in 64-bit Go}. Go Standard Library Runtime Notes (2025--2026).
+\end{thebibliography}
+
+\end{document}
