@@ -21,6 +21,8 @@ This kind of network duplication is easy to confuse with a *log storm*, where an
 | **Global cap draining only down to 90%** | Bounded globally, unstable near ceiling | Evictions fired every 0.7 s, 83 warn logs, 16 KB allocations, 44k backlog | Drain down to 70%, use smaller 4 KB ($p=12$) counters on forced evictions, rate-limit logs |
 | **Cached resource hash per batch + struct keys** | Bounded globally, <500 ns/record | 30.9% of allocations spent re-hashing the same resource attributes | Hash each OTLP resource block once and reuse it (~5× faster on metrics) |
 
+*Table 1: Evolution of the duplicate telemetry detector from database queries after storage to a bounded-memory Go streaming engine (November 2026).*
+
 ## I. Why a Database Can't Do It
 
 The obvious way to spot duplicate records is to query the observability database after the data lands: group by signal, scope, and service over a time window, and compute `count() / count(DISTINCT record_hash)`. On a small cluster, that works. At real telemetry volume, it collapses.
@@ -70,6 +72,8 @@ Even when labels *do* match, backend deduplication has three structural limits: 
 | **VictoriaMetrics** | With `-dedup.minScrapeInterval`, keeps newest timestamp (max value on tie) | Deduplicates identical label sets only; different nodes stay split | Requires explicit dedup interval; redundant traffic still crosses ingest |
 | **ClickHouse / Loki / Tempo** | Append-only storage accepts byte-identical copies | Every copy is stored and queried | No timestamp-uniqueness lock exists for logs or spans |
 
+*Table 2: How major open-source observability backends behave when duplicate telemetry arrives at the same timestamp, and why Collector resource stamps create a silent blind spot. Behavior and flags verified against official documentation as of December 2026.*
+
 ## IV. Failure 1: "Low MBs" Lied
 
 Our initial design document claimed memory would stay in "single-digit megabytes." That calculation only priced the HyperLogLog sketches. It missed the exact hash set.
@@ -101,6 +105,8 @@ Reproduced end-to-end on a containerized 17-minute load test crossing one window
 | Shortest gap between sweeps | 0.7 s | 60.1 s |
 | Peak container memory (2 GiB limit) | 2,048 MiB (100%) | 1,789 MiB (87%) |
 | Pending backlog at stop | 44,231 msgs | 0 msgs |
+
+*Table 3: Spill-thrash before/after numbers on a containerized 17-minute load test at 1× production rate (measured November 2026).*
 
 ## VI. Hot-Path Go Perf and Honest Limits
 

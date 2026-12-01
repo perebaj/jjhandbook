@@ -21,6 +21,8 @@ Esse tipo de cópia de rede é fácil de confundir com uma *tempestade de logs*,
 | **Teto global drenando apenas até 90%** | Limitado globalmente, instável perto do teto | Despejos a cada 0,7 s, 83 avisos, alocações de 16 KB, fila de 44k | Drenar até 70%, usar contadores de 4 KB ($p=12$) no despejo forçado e limitar logs |
 | **Hash de recurso reaproveitado + chaves `struct`** | Limitado globalmente, <500 ns/registro | 30,9% das alocações recalculando os mesmos atributos de recurso | Calcular o hash do recurso uma vez por bloco OTLP (~5× mais rápido em métricas) |
 
+*Tabela 1: Evolução do detector de telemetria duplicada, das consultas no banco após gravação até um motor em fluxo escrito em Go com memória limitada (novembro de 2026).*
+
 ## I. Por que um banco de dados não resolve
 
 A maneira mais natural de procurar registros duplicados é consultar o banco de observabilidade depois que os dados já chegaram: agrupar por sinal, escopo e serviço em uma janela de tempo e calcular `count() / count(DISTINCT record_hash)`. Em um ambiente pequeno, isso funciona. Em volume real de telemetria, desmorona.
@@ -70,6 +72,8 @@ Mesmo quando os rótulos *são* idênticos, a deduplicação no banco tem três 
 | **VictoriaMetrics** | Com `-dedup.minScrapeInterval`, mantém timestamp mais novo (maior valor no empate) | Só deduplica conjuntos de rótulos idênticos; nodes distintos ficam separados | Exige intervalo explícito; tráfego redundante ainda cruza a ingestão |
 | **ClickHouse / Loki / Tempo** | Armazenamento append-only aceita cópias byte-idênticas | Toda cópia é gravada e consultada | Não existe trava de timestamp único para logs ou spans |
 
+*Tabela 2: Como os principais backends open source de observabilidade reagem a telemetria duplicada no mesmo timestamp, e por que carimbos do Collector criam um ponto cego silencioso. Comportamento e parâmetros verificados na documentação oficial em dezembro de 2026.*
+
 ## IV. Falha 1: "Poucos MBs" era mentira
 
 O documento de projeto inicial afirmava que a memória ficaria na casa de "poucos megabytes". Essa conta precificou apenas os sketches HyperLogLog e esqueceu o conjunto exato.
@@ -101,6 +105,8 @@ Reproduzida de ponta a ponta em um teste de carga em contêiner de 17 minutos cr
 | Menor intervalo entre varreduras | 0,7 s | 60,1 s |
 | Pico de memória (teto 2 GiB) | 2.048 MiB (100%) | 1.789 MiB (87%) |
 | Fila pendente ao parar carga | 44.231 msgs | 0 msgs |
+
+*Tabela 3: Comparativo antes/depois do spill thrash em teste de carga de 17 minutos em taxa 1× de produção (medido em novembro de 2026).*
 
 ## VI. Desempenho em Go e limites honestos
 

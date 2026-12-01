@@ -142,7 +142,7 @@ VictoriaMetrics & Com \texttt{-dedup.minScrapeInterval}, mant\'em \emph{timestam
 ClickHouse / Loki / Tempo & Armazenamento \emph{append-only} aceita c\'opias byte-id\^enticas & Toda c\'opia \'e gravada e consultada & N\~ao existe trava de \emph{timestamp} \'unico para logs ou \emph{spans} \\
 \bottomrule
 \end{tabularx}
-\caption{Como os principais \emph{backends} open source de observabilidade reagem a telemetria duplicada no mesmo \emph{timestamp}, e por que carimbos do Collector criam um ponto cego silencioso.}
+\caption{Como os principais \emph{backends} open source de observabilidade reagem a telemetria duplicada no mesmo \emph{timestamp}, e por que carimbos do Collector criam um ponto cego silencioso. Comportamento e par\^ametros verificados na documenta\c{c}\~ao oficial em dezembro de 2026.}
 \label{tab:tsdb}
 \end{table*}
 
@@ -186,7 +186,7 @@ Pico de mem\'oria (teto 2~GiB) & 2.048~MiB (100\%) & 1.789~MiB (87\%) \\
 Fila pendente ao parar carga & 44.231 msgs & 0 msgs \\
 \bottomrule
 \end{tabularx}
-\caption{Comparativo antes/depois do \emph{spill thrash} em teste de carga de 17 minutos em taxa 1$\times$ de produ\c{c}\~ao.}
+\caption{Comparativo antes/depois do \emph{spill thrash} em teste de carga de 17 minutos em taxa 1$\times$ de produ\c{c}\~ao (medido em novembro de 2026).}
 \label{tab:spill}
 \end{table}
 

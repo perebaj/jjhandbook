@@ -142,7 +142,7 @@ VictoriaMetrics & With \texttt{-dedup.minScrapeInterval}, keeps newest timestamp
 ClickHouse / Loki / Tempo & Append-only storage accepts byte-identical copies & Every copy is stored and queried & No timestamp-uniqueness lock exists for logs or spans \\
 \bottomrule
 \end{tabularx}
-\caption{How major open-source observability backends behave when duplicate telemetry arrives at the same timestamp, and why Collector resource stamps create a silent blind spot.}
+\caption{How major open-source observability backends behave when duplicate telemetry arrives at the same timestamp, and why Collector resource stamps create a silent blind spot. Behavior and flags verified against official documentation as of December~2026.}
 \label{tab:tsdb}
 \end{table*}
 
@@ -186,7 +186,7 @@ Peak container memory (2~GiB) & 2,048~MiB (100\%) & 1,789~MiB (87\%) \\
 Pending backlog at stop & 44,231 msgs & 0 msgs \\
 \bottomrule
 \end{tabularx}
-\caption{Spill-thrash before/after numbers on a containerized 17-minute load test at 1$\times$ production rate.}
+\caption{Spill-thrash before/after numbers on a containerized 17-minute load test at 1$\times$ production rate (measured November~2026).}
 \label{tab:spill}
 \end{table}
 
