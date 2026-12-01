@@ -46,7 +46,7 @@ required across **two consecutive windows**. By construction, estimation error c
 
 The math of `total / unique` is straightforward; deciding *when two OTLP records represent the same measurement* is where subtle bugs hide.
 
-Record identity should hash the **entire** record by default and exclude only a short list of fields proven safe to ignore, rather than hand-picking a few fields to include. Leaving out fields arbitrarily makes distinct records look identical and fabricates false duplicates. In our calibration capture, stripping the entire resource block to simplify hashing created **517,000 false duplicate groups** on `k8sclusterreceiver` alone.
+Record identity should hash the **entire** record by default and exclude only a short list of fields proven safe to ignore, rather than hand-picking a few fields to include. Leaving out fields arbitrarily makes distinct records look identical and fabricates false duplicates. In our calibration capture, ignoring all OTLP `Resource` attributes (the metadata identifying where telemetry came from, such as `k8s.pod.name` and `k8s.namespace.name`) to simplify hashing caused measurements from distinct pods to collide and created **517,000 false duplicate groups** on `k8sclusterreceiver` alone.
 
 Three rules keep identity honest:
 

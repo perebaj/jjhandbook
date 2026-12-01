@@ -46,7 +46,7 @@ exigido em **duas janelas consecutivas**. Por construção, o erro de estimativa
 
 A aritmética de `total / unique` é direta; decidir *quando dois registros OTLP representam a mesma medição* é onde moram os bugs sutis.
 
-A identidade deve incluir o registro **inteiro** por padrão e remover apenas uma lista curta de campos comprovadamente seguros para ignorar, em vez de escolher manualmente só alguns campos para entrar no hash. Deixar campos de fora sem critério faz registros diferentes parecerem idênticos e fabrica duplicação falsa. Em nossa captura de calibração, remover o bloco de recurso inteiro para simplificar o hash criou **517.000 falsos grupos duplicados** apenas no `k8sclusterreceiver`.
+A identidade deve incluir o registro **inteiro** por padrão e remover apenas uma lista curta de campos comprovadamente seguros para ignorar, em vez de escolher manualmente só alguns campos para entrar no hash. Deixar campos de fora sem critério faz registros diferentes parecerem idênticos e fabrica duplicação falsa. Em nossa captura de calibração, ignorar todos os atributos de `Resource` do OTLP (os metadados que identificam a origem do dado, como `k8s.pod.name` e `k8s.namespace.name`) para simplificar o hash fez medições de pods distintos colidirem e criou **517.000 falsos grupos duplicados** apenas no `k8sclusterreceiver`.
 
 Três regras mantêm a identidade honesta:
 
