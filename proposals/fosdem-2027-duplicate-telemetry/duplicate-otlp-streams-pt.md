@@ -32,7 +32,7 @@ Mover a pergunta para o fluxo de entrada (construído e testado sob carga em uma
 1. `total`: contagem inteira exata de registros elegíveis.
 2. `unique`: contagem estimada de registros distintos, mantida por um pequeno contador probabilístico de tamanho fixo (um *sketch*) baseado no algoritmo HyperLogLog (HLL).
 
-O fator de duplicação é simplesmente `total / unique`. Fator `1,0` significa que cada registro trouxe informação nova; fator `N` significa que cada medição foi paga `N` vezes. Como 99% das cópias duplicadas chegam com menos de 23 segundos de diferença entre si, uma janela fixa de 15 minutos perde apenas cerca de 1% dos grupos de cópias nas fronteiras.
+O fator de duplicação é simplesmente `total / unique`. Fator `1,0` significa que cada registro trouxe informação nova; fator `N` significa que cada medição foi paga `N` vezes. Como os processadores de lote dos coletores normalmente descarregam a cada poucos segundos, cópias chegam com uma pequena diferença $\Delta t$ entre si; escolher uma janela $W$ muito maior que $\Delta t$ (por exemplo, $W = 900\text{ s}$) mantém a fração de pares divididos na fronteira perto de $\Delta t / W$, na casa de poucos por cento.
 
 O HyperLogLog usa $m = 2^p$ registradores de 1 byte (16 KB para $p = 14$, com erro padrão relativo $\mathrm{RSE} \approx 1{,}04 / \sqrt{m} \approx 0{,}81\%$). Como essa estimativa pode errar um pouco para menos ou para mais — e subestimar o denominador inflaria artificialmente a razão —, protegemos contra falsos positivos empurrando o denominador para cima em três desvios-padrão:
 

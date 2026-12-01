@@ -32,7 +32,7 @@ Moving the check onto the live ingest stream (built and load-tested on an open-s
 1. `total`: an exact integer count of eligible records.
 2. `unique`: an estimated count of distinct records, maintained by a small fixed-size probabilistic counter (a *sketch*) using HyperLogLog (HLL).
 
-The duplication factor is simply `total / unique`. A factor of `1.0` means every record carried new information; a factor of `N` means each measurement was paid for `N` times. Because 99% of duplicate copies arrive within 23 seconds of each other, a fixed 15-minute window loses only about 1% of copy groups across window boundaries.
+The duplication factor is simply `total / unique`. A factor of `1.0` means every record carried new information; a factor of `N` means each measurement was paid for `N` times. Because Collector batch processors typically flush every few seconds, duplicate copies arrive within a small skew $\Delta t$ of each other; choosing a window $W$ much larger than $\Delta t$ (e.g., $W = 900\text{ s}$) keeps boundary-split pairs bounded near $\Delta t / W$, a few percent at most.
 
 HyperLogLog uses $m = 2^p$ one-byte registers (16 KB at $p = 14$, giving a relative standard error $\mathrm{RSE} \approx 1.04 / \sqrt{m} \approx 0.81\%$). Because that estimate can slightly undercount as well as overcount — and undercounting the denominator would artificially inflate the ratio — we protect against false alarms by pushing the denominator up by three standard deviations:
 

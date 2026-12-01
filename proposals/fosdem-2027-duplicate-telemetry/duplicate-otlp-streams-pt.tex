@@ -96,7 +96,7 @@ Mover a pergunta para o fluxo de entrada inverte o problema. Cada registro passa
   \item \texttt{unique}: contagem estimada de registros distintos, mantida por um pequeno contador probabil\'istico de tamanho fixo (um \emph{sketch}) baseado no algoritmo HyperLogLog (HLL)~\cite{flajolet2007}.
 \end{enumerate}
 
-O fator de duplica\c{c}\~ao \'e simplesmente $\text{total} / \text{unique}$. Fator $1{,}0$ significa que cada registro trouxe informa\c{c}\~ao nova; fator $N$ significa que cada medi\c{c}\~ao foi paga $N$ vezes. Como 99\% das c\'opias duplicadas chegam com menos de 23~segundos de diferen\c{c}a entre si, uma janela fixa de 15 minutos perde apenas cerca de $1\%$ dos grupos de c\'opias nas fronteiras.
+O fator de duplica\c{c}\~ao \'e simplesmente $\text{total} / \text{unique}$. Fator $1{,}0$ significa que cada registro trouxe informa\c{c}\~ao nova; fator $N$ significa que cada medi\c{c}\~ao foi paga $N$ vezes. Como os processadores de lote dos coletores normalmente descarregam a cada poucos segundos, c\'opias chegam com uma pequena diferen\c{c}a $\Delta t$ entre si; escolher uma janela $W$ muito maior que $\Delta t$ (por exemplo, $W = 900\text{ s}$) mant\'em a fra\c{c}\~ao de pares divididos na fronteira perto de $\Delta t / W$, na casa de poucos por cento.
 
 O HyperLogLog usa $m = 2^p$ registradores de 1~byte (16~KB para $p = 14$, com erro padr\~ao relativo $\mathrm{RSE} \approx 1{,}04/\sqrt{m} \approx 0{,}81\%$). Como essa estimativa pode errar um pouco para menos ou para mais --- e subestimar o denominador inflaria artificialmente a raz\~ao ---, protegemos contra falsos positivos empurrando o denominador para cima em tr\^es desvios-padr\~ao:
 \begin{equation*}
