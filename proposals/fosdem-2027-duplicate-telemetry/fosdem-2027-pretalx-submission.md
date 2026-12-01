@@ -26,6 +26,7 @@ You will leave with a vendor-neutral blueprint for detecting duplicate OTLP stre
 ## Notes (private to organizers)
 
 - Speaker context: I designed, benchmarked, and operated this streaming OTLP duplicate-detection engine in Go, and load-tested the memory-cap and eviction trade-offs covered in the talk.
+- Why existing TSDB guardrails don't catch this: I checked how Prometheus, Grafana Mimir, Thanos, and VictoriaMetrics handle same-timestamp duplicates. Per-series timestamp locks and HA deduplication (`ha_tracker`, `--query.replica-label`, `-dedup.minScrapeInterval`) only act when label sets match or explicit replica labels are pre-configured. When two OTel Collectors on different nodes attach their own resource attributes (`host.*`, `k8s.node.*`), backends treat the duplicate as a separate series, and append-only log/trace stores (ClickHouse, Loki, Tempo) have no timestamp-uniqueness lock at all. The talk includes a short breakdown of these blind spots.
 - Strictly vendor-neutral: 100% open-source stack (OpenTelemetry Collector, OTLP, NATS, and Go) for both streaming detection and reproducible load tests. No product pitch; anyone running OpenTelemetry Collectors can apply the design and checklists directly.
 - Planned pacing (25 min + 5 min Q&A):
   - 00-03 min: The invisible duplicate stream (network duplicates vs. log storms)
