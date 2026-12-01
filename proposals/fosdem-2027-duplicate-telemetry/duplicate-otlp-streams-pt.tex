@@ -119,6 +119,33 @@ Tr\^es regras mant\^em a identidade honesta:
 
 A lista de exclus\~oes obedece estritamente \`a evid\^encia de \emph{replay}: chaves exclu\'idas devem identificar o \emph{mensageiro}, jamais o alvo medido. Em 200 grupos amostrados de \emph{fan-out} de \emph{scrapers}, \texttt{host.*} e \texttt{k8s.node.*} variaram em 200 de 200 grupos, enquanto \texttt{k8s.cluster.name}, \texttt{cloud.availability\_zone} e \texttt{service.instance.id} variaram em zero --- portanto zona e \emph{cluster} permaneceram na identidade. Crucialmente, o perfil sem carimbo nunca se aplica a escopos de SDK, onde \texttt{host.*} descreve a pr\'opria inst\^ancia da aplica\c{c}\~ao.
 
+\section{Por que bancos de s\'eries temporais n\~ao salvam voc\^e}
+
+Uma rea\c{c}\~ao comum de quem opera m\'etricas \'e perguntar: \emph{``Bancos de s\'eries temporais j\'a n\~ao bloqueiam amostras duplicadas no mesmo timestamp?''} Bloqueiam --- mas apenas sob uma condi\c{c}\~ao r\'igida que topologias de OpenTelemetry Collectors quebram com facilidade: \textbf{todos os r\'otulos (\emph{labels}) das duas amostras precisam ser id\^enticos} (Tabela~\ref{tab:tsdb}).
+
+No Prometheus, Mimir, Thanos e VictoriaMetrics, a trava de \emph{timestamp} \'unico atua \emph{por s\'erie temporal} (nome da m\'etrica + conjunto exato de r\'otulos). Quando dois Collectors em \emph{nodes} diferentes do Kubernetes coletam o mesmo alvo e aplicam \texttt{resourcedetection} (\texttt{host.name}, \texttt{k8s.node.name}), promover esses atributos para r\'otulos transforma a c\'opia em uma \textbf{s\'erie temporal totalmente nova}. Nenhum conflito de \emph{timestamp} dispara, a cardinalidade de s\'eries ativas dobra e agrega\c{c}\~oes como \texttt{sum(rate(...))} passam a exibir o dobro do tr\'afego real.
+
+Mesmo quando os r\'otulos \emph{s\~ao} id\^enticos, a deduplica\c{c}\~ao no banco tem tr\^es limites estruturais: (1)~os mecanismos de alta disponibilidade no Mimir (\texttt{ha\_tracker}) e no Thanos (\texttt{--query.replica-label}) exigem configura\c{c}\~ao expl\'icita de r\'otulos de \emph{cluster} e r\'eplica --- exportadores duplicados por acidente passam direto; (2)~o Thanos deduplica s\'o na consulta e o VictoriaMetrics durante compacta\c{c}\~oes em segundo plano, ou seja, o tr\'afego redundante ainda atravessa rede e ingest\~ao; e (3)~logs e \emph{traces} em bancos \emph{append-only} (ClickHouse, Loki, Tempo) n\~ao t\^em nenhuma trava de \emph{timestamp} \'unico.
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.26}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash\bfseries}p{2.7cm} >{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{4.1cm} >{\raggedright\arraybackslash}X @{}}
+\toprule
+Backend & Mesmos R\'otulos + Mesmo Timestamp & Atributos Diferentes do Collector (\texttt{host.*}, \texttt{k8s.node.*}) & Ponto Cego Operacional \\
+\midrule
+Prometheus (TSDB + OTLP) & Mesmo valor ignorado; valor distinto rejeitado (\texttt{ErrDuplicateSample\allowbreak ForTimestamp}) & Atributos promovidos criam uma \textbf{nova s\'erie}; sem colis\~ao & S\'o por s\'erie; apenas m\'etricas; duplicatas ainda chegam na ingest\~ao \\
+Grafana Mimir & Distribuidor rejeita amostras conflitantes no mesmo \emph{timestamp} & Tratadas como s\'eries distintas se r\'otulos HA n\~ao baterem & \texttt{ha\_tracker} exige r\'otulos expl\'icitos \texttt{cluster} + \texttt{\_\_replica\_\_} \\
+Thanos & Deduplica\c{c}\~ao na consulta mescla \emph{timestamps} id\^enticos de HA & Recusa mesclar se \emph{qualquer} r\'otulo al\'em de \texttt{replica} diferir & Ambas as c\'opias s\~ao ingeridas e gravadas; exige \texttt{--query.replica-label} exato \\
+VictoriaMetrics & Com \texttt{-dedup.minScrapeInterval}, mant\'em \emph{timestamp} mais novo (maior valor no empate) & S\'o deduplica conjuntos de r\'otulos id\^enticos; \emph{nodes} distintos ficam separados & Exige intervalo expl\'icito; tr\'afego redundante ainda cruza a ingest\~ao \\
+ClickHouse / Loki / Tempo & Armazenamento \emph{append-only} aceita c\'opias byte-id\^enticas & Toda c\'opia \'e gravada e consultada & N\~ao existe trava de \emph{timestamp} \'unico para logs ou \emph{spans} \\
+\bottomrule
+\end{tabularx}
+\caption{Como os principais \emph{backends} open source de observabilidade reagem a telemetria duplicada no mesmo \emph{timestamp}, e por que carimbos do Collector criam um ponto cego silencioso.}
+\label{tab:tsdb}
+\end{table*}
+
 \section{Falha 1: ``Poucos MBs'' era mentira}
 
 O documento de projeto inicial afirmava que a mem\'oria ficaria na casa de ``poucos megabytes''. Essa conta precificou apenas os \emph{sketches} HyperLogLog e esqueceu o conjunto exato.

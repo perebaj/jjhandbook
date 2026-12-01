@@ -54,7 +54,23 @@ Três regras mantêm a identidade honesta:
 
 A lista de exclusões obedece estritamente à evidência de replay: chaves excluídas devem identificar o *mensageiro*, jamais o alvo medido. Em 200 grupos amostrados de fan-out de scrapers, `host.*` e `k8s.node.*` variaram em 200 de 200 grupos, enquanto `k8s.cluster.name`, `cloud.availability_zone` e `service.instance.id` variaram em zero — portanto zona e cluster permaneceram na identidade. Crucialmente, o perfil sem carimbo nunca se aplica a escopos de SDK, onde `host.*` descreve a própria instância da aplicação.
 
-## III. Falha 1: "Poucos MBs" era mentira
+## III. Por que bancos de séries temporais não salvam você
+
+Uma reação comum de quem opera métricas é perguntar: *"Bancos de séries temporais já não bloqueiam amostras duplicadas no mesmo timestamp?"* Bloqueiam — mas apenas sob uma condição rígida que topologias de OpenTelemetry Collectors quebram com facilidade: **todos os rótulos (*labels*) das duas amostras precisam ser idênticos**.
+
+No Prometheus, Mimir, Thanos e VictoriaMetrics, a trava de timestamp único atua *por série temporal* (nome da métrica + conjunto exato de rótulos). Quando dois Collectors em nodes diferentes do Kubernetes coletam o mesmo alvo e aplicam `resourcedetection` (`host.name`, `k8s.node.name`), promover esses atributos para rótulos transforma a cópia em uma **série temporal totalmente nova**. Nenhum conflito de timestamp dispara, a cardinalidade de séries ativas dobra e agregações como `sum(rate(...))` passam a exibir o dobro do tráfego real.
+
+Mesmo quando os rótulos *são* idênticos, a deduplicação no banco tem três limites estruturais: (1) os mecanismos de alta disponibilidade no Mimir (`ha_tracker`) e no Thanos (`--query.replica-label`) exigem configuração explícita de rótulos de cluster e réplica — exportadores duplicados por acidente passam direto; (2) o Thanos deduplica só na consulta e o VictoriaMetrics durante compactações em segundo plano, ou seja, o tráfego redundante ainda atravessa rede e ingestão; e (3) logs e traces em bancos append-only (ClickHouse, Loki, Tempo) não têm nenhuma trava de timestamp único.
+
+| Backend | Mesmos Rótulos + Mesmo Timestamp | Atributos Diferentes do Collector (`host.*`, `k8s.node.*`) | Ponto Cego Operacional |
+| --- | --- | --- | --- |
+| **Prometheus (TSDB + OTLP)** | Mesmo valor ignorado; valor distinto rejeitado (`ErrDuplicateSampleForTimestamp`) | Atributos promovidos criam uma **nova série**; sem colisão | Só por série; apenas métricas; duplicatas ainda chegam na ingestão |
+| **Grafana Mimir** | Distribuidor rejeita amostras conflitantes no mesmo timestamp | Tratadas como séries distintas se rótulos HA não baterem | `ha_tracker` exige rótulos explícitos `cluster` + `__replica__` |
+| **Thanos** | Deduplicação na consulta mescla timestamps idênticos de HA | Recusa mesclar se *qualquer* rótulo além de `replica` diferir | Ambas as cópias são ingeridas e gravadas; exige `--query.replica-label` exato |
+| **VictoriaMetrics** | Com `-dedup.minScrapeInterval`, mantém timestamp mais novo (maior valor no empate) | Só deduplica conjuntos de rótulos idênticos; nodes distintos ficam separados | Exige intervalo explícito; tráfego redundante ainda cruza a ingestão |
+| **ClickHouse / Loki / Tempo** | Armazenamento append-only aceita cópias byte-idênticas | Toda cópia é gravada e consultada | Não existe trava de timestamp único para logs ou spans |
+
+## IV. Falha 1: "Poucos MBs" era mentira
 
 O documento de projeto inicial afirmava que a memória ficaria na casa de "poucos megabytes". Essa conta precificou apenas os sketches HyperLogLog e esqueceu o conjunto exato.
 
@@ -64,7 +80,7 @@ A produção expôs a lacuna de imediato. Frotas reais de telemetria têm cauda 
 
 A falha era estrutural: `volume_floor` limitava o pior caso de *uma* chave, não a soma entre todas. A correção introduziu um segundo teto determinístico: `global_exact_entry_budget` (padrão de 5.000.000 de entradas, ~175 MiB somando chaves, janelas e perfis), aliado à redução de `volume_floor` de 100.000 para 20.000. Sempre que uma nova entrada estouraria o orçamento global, o motor despeja antecipadamente os maiores conjuntos exatos em sketches HLL. A memória passou a ser limitada por configuração, não pela cardinalidade recebida.
 
-## IV. Falha 2: *Spill Thrash* sob cardinalidade real
+## V. Falha 2: *Spill Thrash* sob cardinalidade real
 
 O orçamento global evitou OOMs no rollout seguinte, mas não saiu barato. Perto do fim de cada janela de 15 minutos, a varredura de despejo (`spillLargest`) passou a disparar a cada poucos segundos — acumulando 37, 76, 179, 455, 1.067, 2.009, 2.696 e 3.125 rastreadores despejados em cerca de um minuto.
 
@@ -86,7 +102,7 @@ Reproduzida de ponta a ponta em um teste de carga em contêiner de 17 minutos cr
 | Pico de memória (teto 2 GiB) | 2.048 MiB (100%) | 1.789 MiB (87%) |
 | Fila pendente ao parar carga | 44.231 msgs | 0 msgs |
 
-## V. Desempenho em Go e limites honestos
+## VI. Desempenho em Go e limites honestos
 
 Com a memória domada, a CPU voltou a ser o gargalo sob nosso orçamento de 2 µs/registro. O perfilamento em lotes com formato de produção (1.700 pontos de métrica por mensagem compartilhando 14 atributos de recurso) revelou 30,9% das alocações e 21% da CPU gastas recalculando os mesmos atributos de recurso para cada ponto do lote.
 

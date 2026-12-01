@@ -119,6 +119,33 @@ Three rules keep identity honest:
 
 The exclusion list is governed strictly by replay evidence: excluded keys must identify the \emph{messenger}, never the measured target. In 200 sampled scraper-fan-out duplicate groups, \texttt{host.*} and \texttt{k8s.node.*} differed in 200 of 200 groups, while \texttt{k8s.cluster.name}, \texttt{cloud.availability\_zone}, and \texttt{service.instance.id} differed in zero---so zone and cluster keys stayed in identity. Crucially, the minus-collector profile never applies to SDK-produced scopes, where \texttt{host.*} describes the application instance itself.
 
+\section{Why Time-Series Databases Don't Save You}
+
+A common reaction from metrics engineers is: \emph{``Don't time-series databases already block duplicate samples at the same timestamp?''} They do---but only under a strict condition that OpenTelemetry Collector topologies routinely break: \textbf{every label on the two samples must match} (Table~\ref{tab:tsdb}).
+
+In Prometheus, Mimir, Thanos, and VictoriaMetrics, timestamp uniqueness is enforced \emph{per time series} (metric name plus exact label set). When two Collectors running on different Kubernetes nodes scrape the same target and attach \texttt{resourcedetection} attributes (\texttt{host.name}, \texttt{k8s.node.name}), promoting those attributes to labels turns the duplicate into a \textbf{brand-new time series}. No timestamp collision ever occurs, active series cardinality doubles, and aggregations like \texttt{sum(rate(...))} quietly report twice the real traffic.
+
+Even when labels \emph{do} match, backend deduplication has three structural limits: (1)~HA mechanisms in Mimir (\texttt{ha\_tracker}) and Thanos (\texttt{--query.replica-label}) only work when explicit cluster and replica labels are pre-configured and match exactly---accidental dual exporters bypass them; (2)~Thanos deduplicates at query time and VictoriaMetrics during background merges, meaning redundant samples still cross the network and ingest path; and (3)~logs and traces stored in append-only backends (ClickHouse, Loki, Tempo) have no per-series timestamp lock at all.
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.26}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash\bfseries}p{2.7cm} >{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{4.1cm} >{\raggedright\arraybackslash}X @{}}
+\toprule
+Backend & Same Labels + Same Timestamp & Different Collector Attributes (\texttt{host.*}, \texttt{k8s.node.*}) & Operational Blind Spot \\
+\midrule
+Prometheus (TSDB + OTLP) & Same value ignored; different value rejected (\texttt{ErrDuplicateSample\allowbreak ForTimestamp}) & Promoted resource attributes create a \textbf{new series}; no collision & Per-series only; metrics only; duplicates still hit ingest \\
+Grafana Mimir & Distributor rejects conflicting same-timestamp samples & Treated as separate series unless HA labels match & \texttt{ha\_tracker} requires explicit \texttt{cluster} + \texttt{\_\_replica\_\_} labels \\
+Thanos & Query-time deduplication merges identical HA timestamps & Refuses to merge if \emph{any} label other than \texttt{replica} differs & Both copies are still ingested and stored; exact \texttt{--query.replica-label} required \\
+VictoriaMetrics & With \texttt{-dedup.minScrapeInterval}, keeps newest timestamp (max value on tie) & Deduplicates identical label sets only; different nodes stay split & Requires explicit dedup interval; redundant traffic still crosses ingest \\
+ClickHouse / Loki / Tempo & Append-only storage accepts byte-identical copies & Every copy is stored and queried & No timestamp-uniqueness lock exists for logs or spans \\
+\bottomrule
+\end{tabularx}
+\caption{How major open-source observability backends behave when duplicate telemetry arrives at the same timestamp, and why Collector resource stamps create a silent blind spot.}
+\label{tab:tsdb}
+\end{table*}
+
 \section{Failure 1: ``Low MBs'' Lied}
 
 Our initial design document claimed memory would stay in ``single-digit megabytes.'' That calculation only priced the HyperLogLog sketches. It missed the exact hash set.

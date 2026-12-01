@@ -54,7 +54,23 @@ Three rules keep identity honest:
 
 The exclusion list is governed strictly by replay evidence: excluded keys must identify the *messenger*, never the measured target. In 200 sampled scraper-fan-out duplicate groups, `host.*` and `k8s.node.*` differed in 200 of 200 groups, while `k8s.cluster.name`, `cloud.availability_zone`, and `service.instance.id` differed in zero — so zone and cluster keys stayed in identity. Crucially, the minus-collector profile never applies to SDK-produced scopes, where `host.*` describes the application instance itself.
 
-## III. Failure 1: "Low MBs" Lied
+## III. Why Time-Series Databases Don't Save You
+
+A common reaction from metrics engineers is: *"Don't time-series databases already block duplicate samples at the same timestamp?"* They do — but only under a strict condition that OpenTelemetry Collector topologies routinely break: **every label on the two samples must match**.
+
+In Prometheus, Mimir, Thanos, and VictoriaMetrics, timestamp uniqueness is enforced *per time series* (metric name plus exact label set). When two Collectors running on different Kubernetes nodes scrape the same target and attach `resourcedetection` attributes (`host.name`, `k8s.node.name`), promoting those attributes to labels turns the duplicate into a **brand-new time series**. No timestamp collision ever occurs, active series cardinality doubles, and aggregations like `sum(rate(...))` quietly report twice the real traffic.
+
+Even when labels *do* match, backend deduplication has three structural limits: (1) HA mechanisms in Mimir (`ha_tracker`) and Thanos (`--query.replica-label`) only work when explicit cluster and replica labels are pre-configured and match exactly — accidental dual exporters bypass them; (2) Thanos deduplicates at query time and VictoriaMetrics during background merges, meaning redundant samples still cross the network and ingest path; and (3) logs and traces stored in append-only backends (ClickHouse, Loki, Tempo) have no per-series timestamp lock at all.
+
+| Backend | Same Labels + Same Timestamp | Different Collector Attributes (`host.*`, `k8s.node.*`) | Operational Blind Spot |
+| --- | --- | --- | --- |
+| **Prometheus (TSDB + OTLP)** | Same value ignored; different value rejected (`ErrDuplicateSampleForTimestamp`) | Promoted resource attributes create a **new series**; no collision | Per-series only; metrics only; duplicates still hit ingest |
+| **Grafana Mimir** | Distributor rejects conflicting same-timestamp samples | Treated as separate series unless HA labels match | `ha_tracker` requires explicit `cluster` + `__replica__` labels |
+| **Thanos** | Query-time deduplication merges identical HA timestamps | Refuses to merge if *any* label other than `replica` differs | Both copies are still ingested and stored; exact `--query.replica-label` required |
+| **VictoriaMetrics** | With `-dedup.minScrapeInterval`, keeps newest timestamp (max value on tie) | Deduplicates identical label sets only; different nodes stay split | Requires explicit dedup interval; redundant traffic still crosses ingest |
+| **ClickHouse / Loki / Tempo** | Append-only storage accepts byte-identical copies | Every copy is stored and queried | No timestamp-uniqueness lock exists for logs or spans |
+
+## IV. Failure 1: "Low MBs" Lied
 
 Our initial design document claimed memory would stay in "single-digit megabytes." That calculation only priced the HyperLogLog sketches. It missed the exact hash set.
 
@@ -64,7 +80,7 @@ Production exposed the gap immediately. Real telemetry fleets exhibit a heavy lo
 
 The flaw was structural: `volume_floor` bounded one key's worst case, not the sum across keys. The fix introduced a second, deterministic ceiling: `global_exact_entry_budget` (default 5,000,000 entries, ~175 MiB across all keys, windows, and profiles), paired with lowering `volume_floor` from 100,000 to 20,000. Whenever a new entry would push the running total over budget, the engine early-spills the largest exact-set trackers into HLL sketches. Memory became bounded by configuration rather than by how many keys happened to show up.
 
-## IV. Failure 2: Spill Thrash at Production Cardinality
+## V. Failure 2: Spill Thrash at Production Cardinality
 
 The global budget prevented OOMs on the next rollout, but it did not hold cheaply. Late in each 15-minute window, the eviction sweep (`spillLargest`) began firing every few seconds — tracking 37, 76, 179, 455, 1,067, 2,009, 2,696, and 3,125 spilled trackers inside a single minute.
 
@@ -86,7 +102,7 @@ Reproduced end-to-end on a containerized 17-minute load test crossing one window
 | Peak container memory (2 GiB limit) | 2,048 MiB (100%) | 1,789 MiB (87%) |
 | Pending backlog at stop | 44,231 msgs | 0 msgs |
 
-## V. Hot-Path Go Perf and Honest Limits
+## VI. Hot-Path Go Perf and Honest Limits
 
 Once memory was bounded, CPU became the bottleneck under our 2 µs/record budget. Profiling under production-shaped batches (1,700 metric datapoints per message sharing 14 resource attributes) showed 30.9% of allocations and 21% of CPU spent re-folding the exact same resource attributes for every datapoint in the batch.
 
