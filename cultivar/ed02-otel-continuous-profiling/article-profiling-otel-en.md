@@ -2,7 +2,7 @@
 
 # The Fourth Signal, Wide Open: 100% OpenTelemetry Continuous Profiling on Kubernetes
 
-*From the invasive instrumentation of `gprof` in 1982 to the hybrid collectors of 2026, capturing CPU, memory, and goroutine profiles in production has always oscillated between kernel blindness and lock-in to proprietary agents. By combining `ebpf-profiler`, `k8s_observer`, `receiver_creator`, and `pprofreceiver` over a single OTLP Profiles pipeline, it is now possible to close the entire loop inside OpenTelemetry — provided you know, up front, the eight rough edges still open along this frontier.*
+*From the invasive instrumentation of `gprof` in 1982 to the hybrid collectors of 2026, capturing CPU, memory, and goroutine profiles in production has always oscillated between kernel blindness and lock-in to proprietary agents. By combining `ebpf-profiler`, `k8s_observer`, `receiver_creator`, and `pprofreceiver` over a single OTLP Profiles pipeline, it is now possible to close the entire loop inside OpenTelemetry — provided you know, up front, the nine rough edges still open along this frontier.*
 
 **By Jonathan Silva** · *December 2, 2026*
 
@@ -98,9 +98,9 @@ On the second tier, **`otel-collector-gateway`** receives OTLP/gRPC profiles fro
 
 ---
 
-## IV. Field Report — Eight Real Limitations We Hit in This Pipeline
+## IV. Field Report — Nine Real Limitations We Hit in This Pipeline
 
-Building the pipeline in a lab is the first test; operating it on real clusters running `v0.166.0` surfaced eight concrete rough edges — some inherited from the specification's `alpha` status, others rooted in subtle details of networking, the Linux kernel, Go, or Helm. Documenting them up front saves weeks of silent debugging.
+Building the pipeline in a lab is the first test; operating it on real clusters running `v0.166.0` surfaced nine concrete rough edges — some inherited from the specification's `alpha` status, others rooted in subtle details of networking, the Linux kernel, Go, or Helm. Documenting them up front saves weeks of silent debugging.
 
 ### 1. `alpha` Stability and OTLP Schema Drift
 
@@ -143,7 +143,13 @@ Observing the self-telemetry of `otel-profiler` and `otel-collector-gateway` und
 
 ### 8. Backend OTLP Transport: Mandatory gRPC Against HTTP Rejections
 
-Although the OTLP specification defines both gRPC and HTTP/protobuf transports, not all backends treat the two with parity for the `profiles` signal. In practice, managed endpoints such as Grafana Cloud Profiles reject OTLP/HTTP requests with **HTTP `400`** when profiles carry integer attributes — including `process.pid` emitted by `ebpf-profiler` — while accepting the exact same payload cleanly over **OTLP/gRPC** (`otlp_grpc`). Standardizing both the node → gateway hop and the gateway → backend hop on OTLP/gRPC eliminates this divergence at the root (*Table 3*).
+Although the OTLP specification defines both gRPC and HTTP/protobuf transports, not all backends treat the two with parity for the `profiles` signal. In practice, managed endpoints such as Grafana Cloud Profiles reject OTLP/HTTP requests with **HTTP `400`** when profiles carry integer attributes — including `process.pid` emitted by `ebpf-profiler` — while accepting the exact same payload cleanly over **OTLP/gRPC** (`otlp_grpc`). Standardizing both the node → gateway hop and the gateway → backend hop on OTLP/gRPC eliminates this divergence at the root.
+
+### 9. `pprof/heap` Sample Volume and Tenant Ingestion Rate Limits
+
+Across the three streams combined in the `profiles` pipeline — eBPF CPU (`profiling`), `pprof/goroutine`, and `pprof/heap` — sample volume is heavily skewed. In multi-environment operation across dozens of Go services, **`pprof/heap` accounts for over 99% of profile samples sent to the backend** (while `goroutine` and eBPF CPU together make up less than 1%). Two Go runtime mechanics explain this weight: first, every `/debug/pprof/heap` scrape returns **four separate profiles** (`inuse_space`, `inuse_objects`, `alloc_space`, and `alloc_objects`); second, unlike windowed CPU sampling, Go's heap profile is **cumulative since process startup**, retaining every allocation call site ever sampled and growing to hundreds of KiB per push as pods accumulate uptime under real traffic.
+
+When `collection_interval: 15s` is scheduled across multiple clusters sharing the same destination tenant (such as `dev`, `internal`, and `prod`), the combined throughput quickly exceeds Pyroscope / Grafana Cloud Profiles' default per-tenant push rate limit (typically `4 MiB/s`), returning gRPC `ResourceExhausted` errors. Because the `otlp_grpc` exporter classifies `ResourceExhausted` as a permanent (non-retryable) error, the gateway drops batches immediately instead of queueing them. The direct fix is keeping **`collection_interval: 60s`** (or longer in non-production environments) for `pprof/heap` and staggering `initial_delay` between `heap` and `goroutine` (e.g., `2s` and `32s`) — cutting ingestion volume by ~4× with no loss of diagnostic fidelity for memory or goroutine leaks, paired with an alert on `otelcol_exporter_send_failed_profile_samples` at the gateway (*Table 3*).
 
 | # | Limitation / Field Trap | Verified Root Cause | Recommended Mitigation |
 | :-: | :--- | :--- | :--- |
@@ -155,8 +161,9 @@ Although the OTLP specification defines both gRPC and HTTP/protobuf transports, 
 | 6 | **Network blocks, Helm preset & `kind`/macOS** | `default-deny` + Flux `<ns>-<name>` label; `presets.profiling` injects receiver; nested PID namespace on macOS | Add port `6060` `NetworkPolicy` matching the real label; use `pprof/cpu` in the macOS lab |
 | 7 | **Self-telemetry volume & cardinality** | Unsampled `telemetry.traces` floods internal spans; `metrics.views` requires `level: detailed` on `v0.166.0` [22] | Cost call: omit `telemetry.traces` (keep `metrics` + `logs`); keep `metrics.level` low and filter via `interpreters` + gateway `filter` |
 | 8 | **HTTP `400` on OTLP/HTTP export to backend** | Backends like Grafana Cloud Profiles reject integer attributes (e.g., `process.pid`) over HTTP | Standardize on **OTLP/gRPC** (`otlp_grpc`) end to end |
+| 9 | **`ResourceExhausted` drops from `pprof/heap` volume** | `/debug/pprof/heap` emits 4 cumulative profiles since startup (>99% of samples) and exceeds the `4 MiB/s` tenant limit at `15s` | Use `collection_interval: 60s`, stagger `initial_delay` (`2s`/`32s`), and alert on `otelcol_exporter_send_failed_profile_samples` |
 
-*Table 3 | Summary of the eight limitations and caveats found during lab validation and cluster rollout (`v0.166.0`), their technical root causes, and immediate mitigations.*
+*Table 3 | Summary of the nine limitations and caveats found during lab validation and cluster rollout (`v0.166.0`), their technical root causes, and immediate mitigations.*
 
 ---
 

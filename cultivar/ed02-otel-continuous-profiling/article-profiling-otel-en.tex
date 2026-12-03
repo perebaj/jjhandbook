@@ -108,7 +108,7 @@
     \vspace{0.85em}
     {\fontsize{20}{24}\selectfont\bfseries\textcolor{ollyforest}{The fourth signal, wide open: 100\% OpenTelemetry continuous profiling on Kubernetes}\par}
     \vspace{0.55em}
-    {\normalsize\itshape\textcolor{ollymuted}{From the invasive instrumentation of \texttt{gprof} in 1982 to the hybrid collectors of 2026, capturing CPU, memory, and goroutine profiles in production has always oscillated between kernel blindness and lock-in to proprietary agents. Combining \texttt{ebpf-profiler}, \texttt{k8s\_observer}, \texttt{receiver\_creator}, and \texttt{pprofreceiver} over a single OTLP Profiles pipeline makes it possible to close the entire loop inside OpenTelemetry --- provided you know, up front, the eight rough edges still open along this frontier.}\par}
+    {\normalsize\itshape\textcolor{ollymuted}{From the invasive instrumentation of \texttt{gprof} in 1982 to the hybrid collectors of 2026, capturing CPU, memory, and goroutine profiles in production has always oscillated between kernel blindness and lock-in to proprietary agents. Combining \texttt{ebpf-profiler}, \texttt{k8s\_observer}, \texttt{receiver\_creator}, and \texttt{pprofreceiver} over a single OTLP Profiles pipeline makes it possible to close the entire loop inside OpenTelemetry --- provided you know, up front, the nine rough edges still open along this frontier.}\par}
     \vspace{0.65em}
     {\small\textbf{\textcolor{ollyforest}{By Jonathan Silva}} \textcolor{ollymuted}{\,$\cdot$\, December 2, 2026}}\par
     \vspace{0.75em}
@@ -232,9 +232,9 @@ Whenever a pod in the target namespace (\code{apps}) starts with the explicit op
 
 On the second tier, \textbf{\code{otel-collector-gateway}} receives OTLP/gRPC profiles from the nodes, applies memory protection, and routes the signal to any OTLP Profiles--compatible backend --- whether a local \code{grafana/otel-lgtm} instance (Pyroscope \code{v2.4.4}, used in \code{lab/manifests/lgtm.yaml}), a self-hosted open-source Pyroscope cluster, Parca (Polar Signals), or a managed service. All destination credentials, network egress rules, and retention policies stay concentrated in the gateway --- swapping the storage backend means changing only the exporter in that tier, keeping the node agents and applications completely vendor-agnostic.
 
-\section{Field Report --- Eight Real Limitations We Hit in This Pipeline}
+\section{Field Report --- Nine Real Limitations We Hit in This Pipeline}
 
-Building the pipeline in a lab is the first test; operating it on real clusters running \code{v0.166.0} surfaced eight concrete rough edges --- some inherited from the specification's \code{alpha} status, others rooted in subtle details of networking, the Linux kernel, Go, or Helm. Documenting them up front saves weeks of silent debugging (summary in Table~\ref{tab:limitations}).
+Building the pipeline in a lab is the first test; operating it on real clusters running \code{v0.166.0} surfaced nine concrete rough edges --- some inherited from the specification's \code{alpha} status, others rooted in subtle details of networking, the Linux kernel, Go, or Helm. Documenting them up front saves weeks of silent debugging (summary in Table~\ref{tab:limitations}).
 
 \subsection{\texttt{alpha} Stability and OTLP Schema Drift}
 
@@ -281,6 +281,12 @@ Observing the self-telemetry of \code{otel-profiler} and \code{otel-collector-ga
 
 Although the OTLP specification defines both gRPC and HTTP/protobuf transports, not all backends treat the two with parity for the \code{profiles} signal. In practice, managed endpoints such as Grafana Cloud Profiles reject OTLP/HTTP requests with \textbf{HTTP \code{400}} when profiles carry integer attributes --- including \code{process.pid} emitted by \code{ebpf-profiler} --- while accepting the exact same payload cleanly over \textbf{OTLP/gRPC} (\code{otlp_grpc}). Standardizing both the node $\to$ gateway hop and the gateway $\to$ backend hop on OTLP/gRPC eliminates this divergence at the root.
 
+\subsection{\texttt{pprof/heap} Sample Volume and Tenant Ingestion Rate Limits}
+
+Across the three streams combined in the \code{profiles} pipeline --- eBPF CPU (\code{profiling}), \code{pprof/goroutine}, and \code{pprof/heap} --- sample volume is heavily skewed. In multi-environment operation across dozens of Go services, \textbf{\code{pprof/heap} accounts for over $99\%$ of profile samples sent to the backend} (while \code{goroutine} and eBPF CPU together make up less than $1\%$). Two Go \emph{runtime} mechanics explain this weight: first, every \code{/debug/pprof/heap} scrape returns \textbf{four separate profiles} (\code{inuse_space}, \code{inuse_objects}, \code{alloc_space}, and \code{alloc_objects}); second, unlike windowed CPU sampling, Go's heap profile is \textbf{cumulative since process startup}, retaining every allocation \emph{call site} ever sampled and growing to hundreds of KiB per \emph{push} as pods accumulate uptime under real traffic.
+
+When \code{collection_interval: 15s} is scheduled across multiple clusters sharing the same destination \emph{tenant} (such as \code{dev}, \code{internal}, and \code{prod}), the combined throughput quickly exceeds Pyroscope / Grafana Cloud Profiles' default per-tenant push rate limit (typically \code{4 MiB/s}), returning gRPC \code{ResourceExhausted} errors. Because the \code{otlp_grpc} exporter classifies \code{ResourceExhausted} as a permanent (\emph{not retryable}) error, the gateway drops batches immediately instead of queueing them. The direct fix is keeping \textbf{\code{collection_interval: 60s}} (or longer in non-production environments) for \code{pprof/heap} and staggering \code{initial_delay} between \code{heap} and \code{goroutine} (e.g., \code{2s} and \code{32s}) --- cutting ingestion volume by ${\sim}4\times$ with no loss of diagnostic fidelity for memory or goroutine leaks, paired with an alert on \code{otelcol_exporter_send_failed_profile_samples} at the gateway.
+
 \begin{table*}[t]
 \centering
 \footnotesize
@@ -305,9 +311,11 @@ Although the OTLP specification defines both gRPC and HTTP/protobuf transports, 
 7 & Self-telemetry volume \& cardinality & Unsampled \code{telemetry.traces} floods internal \emph{spans}; \code{metrics.views} requires \code{level: detailed} on \code{v0.166.0}~\cite{issue15121} & Cost call: omit \code{telemetry.traces} (keep \code{metrics} + \code{logs}); keep \code{metrics.level} low and filter via \code{interpreters} + gateway \code{filter} \\
 \addlinespace[5pt]
 8 & HTTP \code{400} on OTLP/HTTP export to backend & Backends like Grafana Cloud Profiles reject integer attributes (e.g., \code{process.pid}) over HTTP & Standardize on \textbf{OTLP/gRPC} (\code{otlp_grpc}) end to end \\
+\addlinespace[5pt]
+9 & \code{ResourceExhausted} drops from \code{pprof/heap} volume & \code{/debug/pprof/heap} emits 4 cumulative profiles since startup ($>99\%$ of samples) and exceeds the \code{4 MiB/s} \emph{tenant} limit at \code{15s} & Use \code{collection_interval: 60s}, stagger \code{initial_delay} (\code{2s}/\code{32s}), and alert on \code{otelcol_exporter_send_failed_profile_samples} \\
 \bottomrule
 \end{tabularx}
-\caption{Summary of the eight limitations and caveats found during lab validation and cluster rollout (\code{v0.166.0}), their technical root causes, and immediate mitigations.}
+\caption{Summary of the nine limitations and caveats found during lab validation and cluster rollout (\code{v0.166.0}), their technical root causes, and immediate mitigations.}
 \label{tab:limitations}
 \end{table*}
 
