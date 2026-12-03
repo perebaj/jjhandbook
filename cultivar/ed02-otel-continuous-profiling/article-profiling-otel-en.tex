@@ -1,0 +1,393 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+
+\usepackage{fontspec}
+\usepackage[english]{babel}
+\usepackage{microtype}
+\usepackage[margin=1.65cm,top=2.0cm,bottom=1.9cm,columnsep=0.68cm,headheight=19pt]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{listings}
+\usepackage{enumitem}
+\PassOptionsToPackage{obeyspaces,spaces}{url}
+\usepackage{xurl}
+\usepackage[colorlinks=true,linkcolor=ollyforest,urlcolor=ollysprout,citecolor=ollysprout]{hyperref}
+
+% Typography consistent with Issue 01 (default Latin Modern via fontspec/XeTeX)
+
+% Editorial palette inspired by OllyGarden's Design System (adapted for print/journal)
+\definecolor{ollyforest}{HTML}{00280E}
+\definecolor{ollysprout}{HTML}{0B7A33}
+\definecolor{ollyrule}{HTML}{C7D3C9}
+\definecolor{ollymuted}{HTML}{4A594E}
+\definecolor{ollytint}{HTML}{F4F7F4}
+\definecolor{ollycodekw}{HTML}{004218}
+\definecolor{ollycodecm}{HTML}{5A6B5E}
+
+\captionsetup{font={footnotesize},labelfont={bf,color=ollyforest}}
+\captionsetup[figure]{name=Box}
+
+% Clean line wrapping for technical identifiers in narrow columns
+\newcommand{\code}[1]{{\small\nolinkurl{#1}}}
+\setlength{\emergencystretch}{1.8em}
+
+% Editorial float tuning to keep Boxes and Tables close to the text
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\dbltopfraction}{0.92}
+\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.75}
+\renewcommand{\dblfloatpagefraction}{0.75}
+
+% YAML Box styling
+\lstdefinelanguage{YAML}{
+  keywords={true,false,null},
+  sensitive=false,
+  comment=[l]{\#},
+  morestring=[b]',
+  morestring=[b]"
+}
+\lstset{
+  language=YAML,
+  basicstyle=\ttfamily\scriptsize\linespread{0.92}\selectfont\color{black!88},
+  keywordstyle=\bfseries\color{ollysprout},
+  commentstyle=\itshape\color{ollycodecm},
+  stringstyle=\color{ollyforest},
+  backgroundcolor=\color{ollytint},
+  frame=single,
+  framerule=0.5pt,
+  rulecolor=\color{ollyrule},
+  framesep=4pt,
+  xleftmargin=4pt,
+  xrightmargin=4pt,
+  aboveskip=0pt,
+  belowskip=3pt,
+  breaklines=true,
+  breakatwhitespace=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  upquote=true
+}
+
+% Scientific journal header and footer (Cultivar)
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\textcolor{ollyforest}{\textbf{CULTIVAR}} \,\textcolor{ollymuted}{|\, ENGINEERING NOTEBOOKS}}
+\fancyhead[R]{\footnotesize\textcolor{ollymuted}{Jonathan Silva \,$\cdot$\, December 2026}}
+\fancyfoot[C]{\footnotesize\textcolor{ollymuted}{\thepage}}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{ollyrule}\leaders\hrule height \headrulewidth\hfill}}
+
+% Section formatting (Nature / Pesquisa FAPESP style)
+\titleformat{\section}
+  {\large\bfseries\color{ollyforest}\raggedright}
+  {\Roman{section}.}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.15em}{0.42em}
+
+\titleformat{\subsection}
+  {\normalsize\bfseries\color{ollyforest}\raggedright}
+  {\arabic{subsection}.}{0.45em}{}
+\titlespacing*{\subsection}{0pt}{0.85em}{0.25em}
+
+\setlist[enumerate]{leftmargin=1.35em,itemsep=0.25em,topsep=0.35em}
+\setlist[itemize]{leftmargin=1.25em,itemsep=0.25em,topsep=0.35em}
+
+\begin{document}
+\thispagestyle{plain}
+
+\twocolumn[
+  \begin{@twocolumnfalse}
+    \noindent{\small\bfseries\textcolor{ollyforest}{CULTIVAR}} {\footnotesize\textcolor{ollymuted}{\,$\cdot$\, Engineering Notebooks \hfill Vol.~1 $\cdot$ Issue~02 $\cdot$ December 2, 2026}}\par
+    \vspace{0.35em}
+    \noindent{\color{ollyforest}\rule{\textwidth}{1.2pt}}\par
+    \vspace{0.85em}
+    {\fontsize{20}{24}\selectfont\bfseries\textcolor{ollyforest}{The fourth signal, wide open: 100\% OpenTelemetry continuous profiling on Kubernetes}\par}
+    \vspace{0.55em}
+    {\normalsize\itshape\textcolor{ollymuted}{From the invasive instrumentation of \texttt{gprof} in 1982 to the hybrid collectors of 2026, capturing CPU, memory, and goroutine profiles in production has always oscillated between kernel blindness and lock-in to proprietary agents. Combining \texttt{ebpf-profiler}, \texttt{k8s\_observer}, \texttt{receiver\_creator}, and \texttt{pprofreceiver} over a single OTLP Profiles pipeline makes it possible to close the entire loop inside OpenTelemetry --- provided you know, up front, the eight rough edges still open along this frontier.}\par}
+    \vspace{0.65em}
+    {\small\textbf{\textcolor{ollyforest}{By Jonathan Silva}} \textcolor{ollymuted}{\,$\cdot$\, December 2, 2026}}\par
+    \vspace{0.75em}
+    \noindent{\color{ollyrule}\rule{\textwidth}{0.6pt}}\par
+    \vspace{1.1em}
+  \end{@twocolumnfalse}
+]
+
+\noindent In a classic production latency degradation incident, the three traditional observability signals deliver complementary answers while leaving the last mile in the dark. Metrics show that a service's CPU consumption or resident memory has climbed past its expected ceiling; distributed \emph{traces} isolate which HTTP route or gRPC call concentrated the delay; logs, at best, confirm that a \emph{timeout} was hit or that the container suffered \code{OOMKilled}. None of the three answers the question an engineer needs answered before opening an editor: \emph{which function, on which line of code, is allocating hundreds of megabytes per second or retaining goroutines until the process chokes?}
+
+That is the gap \textbf{continuous profiling} --- the fourth signal of observability --- fills by tying resource-consumption measurements directly to call stacks sampled continuously in production. As recently discussed in \href{https://ollygarden.com/resources/blog/opentelemetry-profiling-on-a-local-kubernetes-cluster}{\emph{How to Set Up OpenTelemetry Profiling on a Local Kubernetes Cluster}}~\cite{krohling}, the arrival of \code{opentelemetry-ebpf-profiler} solved a critical half of this problem with rare elegance: a single privileged agent per Kubernetes node samples CPU cycles across all Linux containers without touching source code, recompiling binaries, or attaching libraries to applications.
+
+Yet once you operate dozens of Go services on a real cluster, you quickly hit the physical boundary between the kernel and the \emph{runtime}. eBPF observes with precision what occupies CPU cores and can even unwind Go frames by reading metadata embedded in the binary, but \textbf{it cannot see the managed memory allocator, live object retention on the \emph{heap}, or the tree of parked goroutines inside the Go scheduler at the same cost or maturity}. To diagnose memory leaks or goroutine explosions, teams routinely abandon the open pipeline at the final step --- installing proprietary \emph{push} SDKs inside every service or running a second, parallel fleet of collectors solely to scrape \code{/debug/pprof}.
+
+The central question of this issue is pragmatic: \emph{can you close the full loop --- CPU via eBPF alongside heap, allocations, and goroutines via \texttt{pprof} --- using exclusively open-source OpenTelemetry Collector components over the OTLP Profiles protocol, without introducing proprietary agents or duplicate fleets?} The answer, validated in a reproducible lab (\code{lab/}) and in a live cluster deployment on OpenTelemetry Collector \code{v0.166.0}, is \textbf{yes} --- with a clean contract separating the open collection and transport layer (100\% OpenTelemetry) from the interchangeable storage and visualization layer (open-source Grafana Pyroscope, Parca --- the open-source profiler from Polar Signals --- or any OTLP Profiles--compatible backend). Getting there, however, requires understanding four decades of mathematical and operating-system trade-offs --- and looking honestly at the limitations that remain in a signal still classified as \code{alpha} (Table~\ref{tab:approaches}).
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{8.5pt}
+\renewcommand{\arraystretch}{1.32}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash\bfseries}p{2.65cm} >{\raggedright\arraybackslash}p{2.55cm} >{\raggedright\arraybackslash}p{2.25cm} >{\raggedright\arraybackslash}p{2.35cm} >{\raggedright\arraybackslash}p{2.45cm} >{\raggedright\arraybackslash}X @{}}
+\toprule
+Kubernetes Approach & Go Signals Covered & App Instrumentation & Typical Overhead & Collection Lock-in & Maturity (2026) \\
+\midrule
+In-app \emph{push} SDK \textnormal{(e.g., Pyroscope / Datadog)} & CPU, heap, allocs, goroutines, mutex, block & High (dependency + \emph{init} in every service) & Low to moderate (in-process serialization and network I/O) & High (protocol and lifecycle tied to vendor) & High (\code{GA} across multiple vendors) \\
+\addlinespace[5pt]
+Dedicated parallel scraper \textnormal{(e.g., Alloy \code{pyroscope.scrape})} & CPU, heap, allocs, goroutines, mutex, block & Minimal (\code{net/http/pprof} on port \code{:6060}) & Low (periodic \emph{pull} outside the critical path) & Medium (second DaemonSet and \code{pprof}/Pyroscope format) & High (widely used in production) \\
+\addlinespace[5pt]
+Pure node-level eBPF \textnormal{(\code{opentelemetry-ebpf-profiler})} & On-CPU (off-CPU exp.); \textbf{no Go heap/goroutines} & Zero (no binary or image changes) & Very low ($<1\%$ CPU; $\approx 0.006\%$ per CPU at 20~Hz) & None (100\% OTLP Profiles) & Medium (\code{development}/\code{alpha}, stable for CPU) \\
+\addlinespace[5pt]
+Hybrid OTel Collector \textnormal{(eBPF + \code{k8s_observer} + \code{pprofreceiver})} & CPU (eBPF) + heap, allocs, and goroutines (\code{pprof}) & Minimal (\code{net/http/pprof} + pod label) & Very low (eBPF for CPU; \emph{pull} every 60~s) & \textbf{Zero in collection and transport} (100\% OTLP Profiles) & \textbf{Early (\code{alpha})} --- requires \emph{feature gate} and Section~IV mitigations \\
+\bottomrule
+\end{tabularx}
+\caption{Four continuous profiling architectures for Go fleets on Kubernetes, comparing signal coverage, instrumentation cost, collection lock-in, and operational maturity.}
+\label{tab:approaches}
+\end{table*}
+
+\section{1982--2010 --- From \texttt{gprof} to Google-Wide Profiling: The Mathematics of Low Overhead}
+
+The history of software profiling is, at bottom, the history of negotiating with the observer effect. In June 1982, Susan L.~Graham, Peter B.~Kessler, and Marshall Kirk McKusick at the University of California, Berkeley presented \textbf{\code{gprof}} at the \emph{SIGPLAN} symposium --- the first widely adopted profiler capable of reconstructing the full \emph{call graph} of a Unix program, a directed structure in which each node represents a function and each edge $A \to B$ records how many times $A$ invoked $B$ and how much execution time flowed along that path~\cite{graham1982}. Until then, tools such as the older \code{prof} merely sampled the program counter at fixed intervals, measuring \emph{self time} spent inside each function without revealing \emph{who} had called it or the \emph{cumulative time} propagated to its callers --- a decisive distinction when a fast utility routine is invoked millions of times from distinct paths.
+
+To build that graph, \code{gprof} combined two techniques: it kept periodic statistical time sampling per function, while instructing the compiler to inject a call to the monitoring routine \code{mcount} into the prologue of \textbf{every compiled function}, incrementing exact counters for each $(\text{caller}, \text{callee})$ edge~\cite{graham1982}. The result revolutionized performance debugging on 1980s workstations, but paid an unavoidable structural price. Intercepting every function invocation introduces overhead proportional to call frequency --- in the original 1982 paper itself, Graham, Kessler, and McKusick measured between $5\%$ and $30\%$ runtime slowdown, steepest precisely in modular code with short functions called in tight loops~\cite{graham1982} --- while distorting \emph{inlining} optimizations and CPU cache behavior. For nearly three decades, that bill confined profiling to the lab: you turned the profiler on against a synthetic workload, never across the production fleet.
+
+The breakthrough arrived at data-center scale. In 2010, Gang Ren, Eric Tune, Tipp Moseley, Yixin Shi, Silvius Rus, and Robert Hundt published the architecture of \textbf{Google-Wide Profiling (GWP)} in \emph{IEEE Micro}~\cite{ren2010}. Operating across tens of thousands of production servers, the team established two empirical truths that redefined the discipline. First, real bottlenecks rarely survive translation into synthetic \emph{benchmarks}: memory contention, L3 cache fragmentation, compression libraries, and real-world input quirks only emerge under live traffic. Second, you do not need to observe every machine all the time or count every call: \textbf{continuous, sparse statistical sampling}, distributed randomly across time and the fleet using hardware \emph{Performance Monitoring Units} (PMUs), converges on the true profile of a service while keeping global overhead below $1\%$~\cite{ren2010}.
+
+Out of that same ecosystem came the \textbf{\code{pprof}} binary format (\code{proto/profile.proto})~\cite{pprof}, engineered to serialize aggregated samples, symbol tables, and memory-mapping metadata with aggressive compaction. Go folded this ecosystem directly into its standard library early on --- as Russ Cox documented in \href{https://go.dev/blog/pprof}{\emph{Profiling Go Programs}} (\emph{The Go Blog}, June 2011)~\cite{cox2011}, written in response to a \emph{benchmark} by Robert Hundt (co-author of the GWP paper itself~\cite{ren2010}), the team reused Google's \code{pprof} tool (\code{go tool pprof}) and integrated collection directly into the \emph{runtime} via \code{runtime/pprof} and \code{net/http/pprof}. Importing \code{_ "net/http/pprof"} immediately registers HTTP endpoints exposing structured runtime profiles: \code{/debug/pprof/profile} for CPU (via periodic \code{SIGPROF} signals at 100~Hz), \code{/debug/pprof/heap} for allocated and retained memory, \code{/debug/pprof/goroutine} for a snapshot of all live goroutines, plus \code{/debug/pprof/mutex} and \code{/debug/pprof/block} for lock contention and blocking~\cite{pprof,cox2011}.
+
+Crucially, Go's memory profiler does not instrument every allocation. Following the same statistical intuition as GWP --- and modern allocators like \code{tcmalloc} and \code{jemalloc} --- the \emph{runtime} maintains a byte countdown drawn from an exponential distribution whose mean is set by \code{runtime.MemProfileRate} (by default, \textbf{one sample per 512~KiB allocated}). Whenever that counter hits zero, the allocator captures the \textbf{goroutine's call stack at that instant} --- the exact chain of functions leading to \code{new}, \code{make}, or a \emph{heap} escape --- and uses that stack as the key into an in-memory table (\code{mprof}). On that entry, the \emph{runtime} adds the byte count and object count both to cumulative counters since process startup (\code{alloc_objects}, \code{alloc_space}) and to live-object counters (\code{inuse_objects}, \code{inuse_space}), subtracting from the latter when the \emph{garbage collector} sweeps and frees the object~\cite{pprof,cox2011}. The data already sits in memory in real time at near-zero cost --- all it takes is a periodic HTTP request to read it.
+
+\section{2011--2026 --- Flame Graphs, eBPF, and the Physical Asymmetry Between CPU and Memory}
+
+Collecting millions of production samples solves acquisition, but creates an immediate cognitive problem: tabular lists and tangled call graphs become unreadable once stacks reach dozens of frames deep. In 2011, while investigating a MySQL performance regression, Brendan Gregg proposed a visualization he later consolidated in a classic 2016 \emph{Communications of the ACM} article: the \textbf{Flame Graph}~\cite{gregg2016}. By stacking frames vertically (from root to leaf) and sorting siblings alphabetically along the horizontal axis with width proportional to sample share, a \emph{flame graph} turns megabytes of raw stacks into a landscape where wide plateaus immediately betray where time or memory is being spent~\cite{gregg2016}.
+
+In parallel, the Linux kernel matured \textbf{eBPF} (\emph{extended Berkeley Packet Filter}), making it possible to attach safely verified programs directly to hardware clock interrupts (\code{perf_event}) inside the kernel itself. Rather than asking each language \emph{runtime} to interrupt its own \emph{threads} via POSIX signals, a single node-level agent intercepts the interrupt in kernel space, reads CPU registers, and walks the execution stack from the outside in. Even for Go binaries compiled without traditional frame pointers or with stripped symbols, the agent reconstructs function names and line numbers by inspecting the \code{.gopclntab} section embedded in every Go executable.
+
+In 2024, Elastic donated its multi-language eBPF continuous profiler to OpenTelemetry, giving rise to \textbf{\code{opentelemetry-ebpf-profiler}} --- now capable of unwinding native code (C, C++, Rust, Go), JVM, Python, Ruby, PHP, V8, .NET, Perl, and BEAM from a single DaemonSet. That donation converged with the standardization effort led by the OpenTelemetry \textbf{Profiling SIG}, begun in 2020 discussions and formalized in two core architectural proposals: \textbf{OTEP~0212} (\emph{Profiling Vision}), which anchored the fourth signal on ease of use, cross-language universality, and vendor neutrality~\cite{otep0212}, and \textbf{OTEP~0239} (\emph{Profiles Data Model}), which designed the \textbf{\code{pprofile}} data model (\code{opentelemetry/proto/profiles/v1development/profiles.proto})~\cite{otep0239,otelspec}.
+
+Unlike traces, metrics, and logs, OTLP Profiles abandoned per-record textual repetition in favor of a \textbf{shared dictionary} (\code{ProfilesDictionary}) holding indexed tables of \emph{strings}, functions, locations, stacks (\code{Stack}), binary mappings, and attributes (\code{KeyValueAndUnit})~\cite{otelspec}. The format was designed for \textbf{lossless convertibility} with the original \code{pprof} --- not wire-level identity, but an explicit bidirectional mapping anchored in the \code{pprof} compatibility semantic conventions~\cite{otelspec,semconv}. One structural difference will exact its toll in Section~IV: whereas a single \code{pprof} file packs multiple \code{sample_type}s side by side in the same value vector (such as the four vectors of a \code{heap} profile), in OTLP \code{pprofile} \textbf{each \code{Profile} message represents exactly one \code{sample_type}}, sharing the common dictionary inside the \code{ProfilesData} envelope~\cite{otelspec,semconv,proto610}. In practice, that split yields two concrete benefits: first, it simplifies and parallelizes processing in collectors and backends --- every \code{Profile} carries unambiguous semantics and units (for example, \code{inuse_space/bytes} alone), enabling filtering, routing, and selective dropping without unpacking parallel vectors per sample~\cite{proto610}; second, because all \code{Profile} messages in a batch reference the same \code{ProfilesDictionary} by index, splitting them does not duplicate \emph{strings}, functions, stacks, or mappings on the wire~\cite{otelspec}.
+
+If eBPF already solves CPU across the entire node with barely perceptible impact --- $\approx 3.0\,\mu\text{s}$ per sample on the native path, equivalent to just $0.006\%$ of a core at $20~\text{Hz}$ according to recent SIG benchmarks~\cite{ebpfmem} --- an inevitable question follows: \textbf{why not collect memory and goroutines via eBPF as well?}
+
+The answer is laid out with unusual clarity in the \code{opentelemetry-ebpf-profiler} \emph{design doc} \textbf{\code{00003-memory-profiling}} (July 2026, implementation tracked in PR~\texttt{\#1693})~\cite{ebpfmem}. Measuring CPU with eBPF is a \emph{time-sampling} problem: the hardware clock fires 20 times per second per core regardless of what the program is doing. Measuring memory is an \emph{ultra-high-frequency event-interception} problem hemmed in by five physical obstacles:
+
+\begin{enumerate}
+  \item \textbf{System calls are too far from application code:} when an application calls \code{malloc(64)} or allocates a small \emph{struct}, the request almost never crosses into the kernel. Modern allocators (\code{glibc}, \code{jemalloc}, \code{tcmalloc}, and Go's own allocator) request large blocks from the OS via \code{brk} or \code{mmap} (often megabytes at a time), manage those arenas in user space, and satisfy millions of smaller allocations and frees by reusing reserved memory. Intercepting \code{sys_enter_brk} or \code{sys_enter_mmap} in the kernel sees only the rare moments when an arena grows --- staying blind to nearly all real allocation patterns~\cite{ebpfmem}.
+  \item \textbf{Hooking \code{malloc}/\code{free} directly is prohibitive:} a typical user-space allocation takes tens of nanoseconds and happens millions of times per second on the hot path. A Linux \code{uprobe} replaces the target instruction with a trap (\emph{breakpoint}) that forces the CPU to switch from user space into the kernel, save registers, run the eBPF program, and return --- costing microseconds per trigger (two orders of magnitude slower than the allocation itself). Intercepting every \code{malloc} and \code{free} call would severely degrade service latency and \emph{throughput}~\cite{ebpfmem}.
+  \item \textbf{Internal allocator symbols are fragile:} a tempting shortcut would be attaching \code{uprobes} only to the internal sampling paths that allocators like \code{jemalloc} or \code{tcmalloc} already have, staying off the fast path. In production, that breaks for three reasons: statically linked binaries (the norm in Go and common in Rust) or \emph{stripped} binaries expose no predictable symbols to hook; compilers \emph{inline} helper routines and change internal names or signatures across versions and \emph{build} flags; and those sampling paths are often disabled by default (or perform redundant work such as extra stack captures), offering no uniform contract across allocators~\cite{ebpfmem}.
+  \item \textbf{Tracking live \emph{heap} requires \code{alloc} $\to$ \code{free} correlation under a hard cap:} to measure only \emph{what was allocated} (\code{alloc_space}), you record the \code{alloc} event and move on. To know \emph{what remains retained} (\code{inuse_space}), the profiler must also intercept \code{free(ptr)} and correlate each release back to its allocation in a BPF map keyed by \code{(pid, ptr)} ($65{,}536$ entries in the current design, $\approx 5\text{--}6~\text{MiB}$ of pinned, non-swappable kernel memory)~\cite{ebpfmem}. This brings three concrete problems: first, BPF map capacity is fixed at creation --- when processes with many long-lived objects hit the global or per-PID cap, new allocations stop being tracked for \code{inuse_*}, losing accuracy precisely when a leak is suspected; second, the process must tag sampled pointers so \code{free} fires only for them without penalizing unsampled frees; third, if a process exits abruptly without freeing memory, its entries occupy map slots until the cleanup routine (\code{Detach}) detects the PID's exit~\cite{ebpfmem}.
+  \item \textbf{Allocations must not starve the profiler's budget:} the in-process sampler runs \emph{open-loop}: it emits a sample every $\approx 512~\text{KiB}$ allocated without knowing whether the node is overloaded. During sudden allocation bursts (dozens of processes allocating hundreds of MiB/s), memory events fire far faster than the fixed $20~\text{Hz}$ CPU cadence and can saturate the \code{trace_events} \emph{ring buffer} shared with the CPU profiler or inflate host telemetry volume. To prevent memory events from evicting CPU samples, the agent must run a \textbf{closed-loop rate limiter}: user space continuously measures the actual memory-event rate against a reserved slice of the global budget (\code{target_memory_events_per_sec}) and dynamically tunes a per-CPU \emph{drop threshold} read at the very entry of \code{uprobe_heap_alloc} --- allowing the eBPF program to discard excess events with a single comparison before unwinding the stack. Accepted events (kept with probability $q$) have their weight rescaled ($\text{weighted\_bytes}/q$) to preserve statistically unbiased totals; even so, because the budget is node-global, a single pathological process can consume nearly the entire memory quota of its neighbors~\cite{ebpfmem}.
+\end{enumerate}
+
+The solution designed by the community in \code{00003-memory-profiling} is ingenious, yet it confirms the asymmetry: the agent is no longer ``zero-contract'' for memory. The target process must emit standardized \textbf{USDT} (\emph{Userland Statically Defined Tracing}) probes (\code{otel_memory:alloc(user, size, weighted_bytes)} and \code{otel_memory:free(ptr)}) driven by an \emph{in-process} probabilistic sampler --- using geometric sampling over allocated bytes (mean $\approx 512~\text{KiB}$, emitting the unbiased estimator $\text{weighted\_bytes} = S / (1 - e^{-S/R})$, gated by a USDT semaphore when no profiler is attached)~\cite{ebpfmem}. At $100~\text{MiB/s}$, each \code{uprobe_heap_alloc} costs $\approx 4.7\,\mu\text{s}$ and each \code{uprobe_heap_free} $\approx 0.6\,\mu\text{s}$, targeting native \emph{heaps} (C, C++, Rust) first and extensible in the future to managed \emph{runtimes} that adopt the same USDT contract~\cite{ebpfmem}.
+
+For Go in 2026, the engineering conclusion is clear: the Go \emph{runtime} has already been running that exact $512~\text{KiB}$ geometric sampler inside its own allocator for over a decade, already tracks \code{alloc_space}, \code{alloc_objects}, \code{inuse_space}, \code{inuse_objects}, and the full goroutine map, and already exposes all of it in \code{pprof} with zero \code{uprobe} overhead~\cite{pprof,cox2011}. While \code{ebpf-profiler} covers CPU across every process with zero code changes, the missing link was bringing those Go \emph{runtime} \code{pprof} profiles \textbf{into the same OpenTelemetry Collector and the same OTLP Profiles protocol}.
+
+\section{Closing the Loop 100\% in OpenTelemetry: \texttt{k8s\_observer} + \texttt{receiver\_creator} + \texttt{pprofreceiver}}
+
+Until early 2026, that bridge did not exist in the official Collector ecosystem. It came together through a rapid series of changes in \code{opentelemetry-collector-contrib} that turned an experimental file reader into a full dynamic-discovery engine for Kubernetes:
+
+\begin{itemize}
+  \item \textbf{March 2025 (\texttt{\#38275}):} initial \code{pprofreceiver}, translating \code{pprof} payloads to \code{pprofile} via \code{pkg/translator/pprof}~\cite{semconv,pr38275}.
+  \item \textbf{February--March 2026 (\texttt{\#45411}, \texttt{\#46781}, \texttt{\#46925}):} addition of the file scraper~\cite{pr45411}, introduction of \textbf{\code{remote}} mode for periodic HTTP scraping of \code{/debug/pprof/*} endpoints and \emph{self-scraping} (unifying the collection interval in the \emph{scraper} scheduler)~\cite{pr46781}, followed by promotion of the component to \code{alpha} stability~\cite{pr46925}.
+  \item \textbf{April 2026 (\texttt{\#46978}):} support for the \code{profiles} signal in \code{receiver_creator}, wiring dynamic pod discovery from \code{k8s_observer} into the \code{xreceiver.Profiles} lifecycle and adding \code{enhancingConsumer.ConsumeProfiles}, which automatically injects configured resource attributes (\code{service.name}, \code{k8s.pod.name}, \code{k8s.pod.uid}, \code{k8s.namespace.name}) into each \code{ResourceProfiles} before passing it down the pipeline~\cite{pr46978}.
+  \item \textbf{May--October 2026 (\texttt{\#48451}, \texttt{\#49353}, \texttt{\#52266}):} optional \emph{push} mode~\cite{pr48451}, explicit \code{InstrumentationScope} naming (\code{.../httpclientscraper})~\cite{pr49353}, and the critical HTTP client reliability fix that validated \code{StatusCode}, honored context cancellation, and closed \code{resp.Body}~\cite{pr52266}.
+\end{itemize}
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{9.5pt}
+\renewcommand{\arraystretch}{1.30}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash\bfseries}p{2.7cm} >{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}p{4.3cm} >{\raggedright\arraybackslash}X @{}}
+\toprule
+Tier & Type & Component (\code{v0.166.0} / module) & Role in the \code{profiles} Pipeline \\
+\midrule
+Node agent \textnormal{(\code{otel-profiler})} & \emph{Extension} & \code{k8s_observer} (\code{k8sobserver}) & Watches only pods scheduled on the local node (\texttt{node: \$\{env:K8S\_NODE\_NAME\}}) \\
+\addlinespace[4.5pt]
+Node agent & \emph{Extension} & \code{health_check}, \code{pprof} & Readiness/liveness probes and internal diagnostics for the agent itself \\
+\addlinespace[4.5pt]
+Node agent & \emph{Receiver} & \code{profiling} (\code{ebpf-profiler v0.0.202645}) & Continuous kernel-level CPU sampling for eligible processes on the node \\
+\addlinespace[4.5pt]
+Node agent & \emph{Receiver} & \code{receiver_creator} + \code{pprofreceiver} & Dynamically instantiates HTTP scrapers (\code{heap}, \code{goroutine}) for opt-in pods \\
+\addlinespace[4.5pt]
+Node agent & \emph{Processor} & \code{memory_limiter}, \code{k8s_attributes}, \code{resource}, \code{filter} & Protects memory, enriches cluster/pod metadata, and filters target namespace \\
+\addlinespace[4.5pt]
+Node agent & \emph{Exporter} & \code{otlp_grpc} (\code{otlpexporter}) & Ships both unified streams over OTLP Profiles to the central gateway \\
+\addlinespace[4.5pt]
+Central gateway \textnormal{(\code{otel-collector-gateway})} & \emph{Receiver / Proc. / Exp.} & \code{otlp} (gRPC) $\to$ \code{memory_limiter} $\to$ \code{otlp_grpc} & Centralizes credentials, egress, and routing to the interchangeable backend \\
+\bottomrule
+\end{tabularx}
+\caption{Inventory of OpenTelemetry components across both tiers of the pipeline (\code{v0.166.0}). Full build and deployment manifests live in \code{lab/} in this issue's repository.}
+\label{tab:components}
+\end{table*}
+
+With these pieces aligned in release \textbf{\code{v0.166.0}}, the architecture converges on a lean two-tier design. On every cluster node runs a single DaemonSet --- \textbf{\code{otel-profiler}} --- custom-built with the \textbf{OpenTelemetry Collector Builder (OCB)} (\code{CGO_ENABLED=0}). Rather than pasting YAML manifests inline here, all executable, reproducible files live in the companion lab directory (\code{lab/profiler/manifest.yaml} for the OCB manifest, \code{lab/manifests/collector-values.yaml} for the node agent pipeline, \code{lab/manifests/demo-app.yaml} for the reference Go service, and \code{lab/manifests/lgtm.yaml} for the local stack); Table~\ref{tab:components} summarizes each embedded component and its role in the flow.
+
+At runtime, both the node agent and the gateway pass \code{--feature-gates=service.profilesSupport}, and the DaemonSet configures \code{k8s_observer} with \textbf{\texttt{node: \$\{env:K8S\_NODE\_NAME\}}}. That single line solves a classic scaling and duplication problem: each DaemonSet pod watches exclusively the pods scheduled on \emph{its own node}, eliminating leader election or a central \emph{scraper} that would hammer the \emph{kube-apiserver} and cross availability zones for HTTP scrapes. When a service runs multiple replicas spread across nodes and zones, each pod is scraped locally only by the \code{otel-profiler} on its host node --- with zero duplication, since a pod lives on exactly one node at a time. Because every agent attaches \code{service.name}, \code{k8s.pod.name}, and \code{k8s.namespace.name} before forwarding to the gateway, the backend automatically aggregates all replicas into a unified service view while preserving per-pod or per-node slicing when needed.
+
+Whenever a pod in the target namespace (\code{apps}) starts with the explicit opt-in label \code{profiling.otel.local/pprof: "true"} (such as the generic \code{go-worker-demo} service in \code{lab/manifests/demo-app.yaml}), \code{receiver_creator/pprof} dynamically instantiates two dedicated \emph{sub-receivers} for that pod: \code{pprof/heap} (with \code{initial_delay: 5s}) and \code{pprof/goroutine} (with \code{initial_delay: 10s}), both scraping every \code{60s}. Staggering the initial delay avoids synchronized scrape bursts when dozens of replicas roll out simultaneously after a \emph{deploy}. In parallel, the \code{profiling} receiver samples CPU via eBPF in the kernel for all eligible processes on the node --- and, in production, cuts noise by filtering short-lived processes (\code{filter_min_process_age: 5s}) and disabling interpreters not present in the fleet. Both streams converge into the same \code{profiles} pipeline, flow through \code{memory_limiter}, \code{k8s_attributes}, \code{resource}, and \code{filter/target_namespace}, and leave over OTLP/gRPC toward the central gateway.
+
+On the second tier, \textbf{\code{otel-collector-gateway}} receives OTLP/gRPC profiles from the nodes, applies memory protection, and routes the signal to any OTLP Profiles--compatible backend --- whether a local \code{grafana/otel-lgtm} instance (Pyroscope \code{v2.4.4}, used in \code{lab/manifests/lgtm.yaml}), a self-hosted open-source Pyroscope cluster, Parca (Polar Signals), or a managed service. All destination credentials, network egress rules, and retention policies stay concentrated in the gateway --- swapping the storage backend means changing only the exporter in that tier, keeping the node agents and applications completely vendor-agnostic.
+
+\section{Field Report --- Eight Real Limitations We Hit in This Pipeline}
+
+Building the pipeline in a lab is the first test; operating it on real clusters running \code{v0.166.0} surfaced eight concrete rough edges --- some inherited from the specification's \code{alpha} status, others rooted in subtle details of networking, the Linux kernel, Go, or Helm. Documenting them up front saves weeks of silent debugging (summary in Table~\ref{tab:limitations}).
+
+\subsection{\texttt{alpha} Stability and OTLP Schema Drift}
+
+The \code{profiles} signal still sits behind \code{--feature-gates=service.profilesSupport} on both the agent and the gateway. Trickier than the flag itself is \textbf{schema drift}: because \code{profiles.proto} still lives in \code{v1development}, small structural changes to the dictionary or attributes in \code{pprofile} across OpenTelemetry Collector \emph{minor releases} can cause a newer agent to fail serialization against an older gateway (or vice versa). The disciplined mitigation is to treat \code{otel-profiler} and \code{otel-collector-gateway} as a version-locked pair pinned to the same release (e.g., both on \code{v0.166.0}) and validate upgrades in an isolated cluster first.
+
+\subsection{Recent Code Maturity in \texttt{pprofreceiver}}
+
+\code{alpha} components mature under production load. Up through \code{v0.162.0}, \code{HTTPClientScraper.ScrapeProfiles} in \code{pprofreceiver} carried three classic HTTP lifecycle bugs: it never closed \code{resp.Body} (leaking connections and defeating \code{keep-alive} pooling), never checked \code{resp.StatusCode} (attempting to protobuf-parse HTTP \code{404} or \code{500} error bodies and masking the failure behind a generic \texttt{unrecognized profile format} error), and ignored the \code{context.Context} passed to the \emph{scrape} (hanging clean shutdowns)~\cite{pr52266}. All three bugs were fixed only in PR~\textbf{\texttt{\#52266}} (October 2026), shipping in \code{v0.166.0}~\cite{pr52266}. Any serious deployment of this pattern should treat \code{v0.166.0} as the minimum floor.
+
+\subsection{Collision Between \texttt{mutex} and \texttt{block} --- and Why \texttt{heap} and \texttt{goroutine} Coexist Cleanly with eBPF}
+
+When you enable \code{/debug/pprof/mutex} and \code{/debug/pprof/block} simultaneously in \code{receiver_creator}, the two signals silently merge in the visualization backend. The root cause lies at the intersection of Go's \code{pprof} format and the \code{pkg/translator/pprof} translator (\code{ConvertPprofToProfiles})~\cite{semconv}. In the Go \emph{runtime}, both \emph{mutex} contention and channel/synchronization blocking profiles emit the exact same \code{PeriodType} (\code{contentions}/\code{count}) and the exact same two \code{SampleType}s (\code{contentions}/\code{count} and \code{delay}/\code{nanoseconds}). Traditional \code{pprof} scrapers (such as Grafana Alloy) disambiguated them using the scraped URL outside the protobuf; in \code{pprofreceiver}, \code{ConvertPprofToProfiles} converts each \code{SampleType} into an independent \code{pprofile.Profile} preserving only \code{PeriodType} and \code{SampleType}, without encoding the HTTP path into the profile type~\cite{semconv}. Once they reach Pyroscope, both collapse under the same \code{contentions:*} identifier.
+
+On the flip side, that same convention brings a welcome architectural property: profiles produced by \code{pprofreceiver} arrive under \code{space:*} (\code{inuse_space}, \code{inuse_objects}, \code{alloc_space}, \code{alloc_objects}), \code{goroutine:*}, and \code{cpu:*}, whereas \code{ebpf-profiler} publishes CPU under \code{process_cpu:*} (or \code{samples:*}). Because they live in disjoint namespaces, \textbf{CPU via eBPF and memory/goroutines via \code{pprof} never collide in the backend} --- and if you temporarily enable contention profiling on a service to investigate a lock bottleneck, simply pick \emph{one} of \code{mutex} or \code{block} at a time until the OTLP semantic convention distinguishes the two subtypes explicitly.
+
+\subsection{IPv6-Only Kubernetes Clusters: The Double Trap of the Scraper and the Go \emph{Bind}}
+
+In \emph{single-stack} IPv6 Kubernetes clusters, pod addresses arrive from \code{k8s_observer} in bare literal form such as \code{fd00::1a2b}. Naively interpolating them into \code{'http://`endpoint`:6060/debug/pprof/heap'} yields an invalid URL (\code{http://fd00::1a2b:6060/...}), rejected by Go~1.27's URL \emph{parser}. On the collector side, using the \textbf{\code{joinHostPort(endpoint, 6060)}} helper in \code{receiver_creator} rules (\code{lab/manifests/collector-values.yaml}) is mandatory: it automatically wraps IPv6 literals in brackets (\code{[fd00::1a2b]:6060}) without breaking IPv4.
+
+The second half of the trap lives inside the monitored Go services themselves. While calling \code{http.ListenAndServe("0.0.0.0:6060", nil)} works smoothly in a local IPv4 lab (such as the default \code{kind} setup in \code{lab/app/main.go}), on an IPv6-only cluster \code{"0.0.0.0:6060"} binds an IPv4-only \emph{socket} (\code{AF_INET}) and causes every \code{otel-profiler} scrape to fail with \texttt{connection refused}. In dual-stack or IPv6-only production clusters, Go services \textbf{must} bind the diagnostic server to \code{":6060"} (with no explicit host), which opens a dual-stack \code{[::]:6060} \emph{socket} on Linux and accepts both IPv4 and IPv6 connections.
+
+\subsection{Ephemeral Processes and Idle Interpreters in \texttt{ebpf-profiler}}
+
+Configuring \texttt{receivers.profiling: \{\}} with no parameters enables \textbf{all 11 language interpreters} bundled in \code{opentelemetry-ebpf-profiler} by default. On nodes running mostly compiled services (such as Go or Rust), especially on ARM64, that default loads idle eBPF maps into the kernel and floods logs with TLS-probing warnings for Python, Ruby, or BEAM.
+
+Even subtler is the race condition triggered by very short-lived processes --- \code{exec} \emph{liveness/readiness} probes, \emph{init} helpers, or shell utilities that spawn and exit within milliseconds: the collector registers the PID and, when it later tries to clean up its interpreter table, the process is already gone, producing recurring errors like \texttt{Failed to unload interpreter for PID ...: delete: key does not exist}. The clean fix lives entirely in \code{receivers.profiling}: set \textbf{\code{filter_min_process_age: 5s}} --- checked inside the kernel in the eBPF program itself (\code{prepare_trace} $\to$ \code{process_is_too_new}), before the PID is ever reported to user space --- paired with \textbf{\code{interpreters.<lang>.disabled: true}} for every \emph{runtime} absent from the node.
+
+\subsection{Network Boundaries, PID Isolation, and Helm/Flux Labels}
+
+Because \code{pprofreceiver} performs HTTP \emph{pull} scrapes from the node network interface to the target pod on port \code{6060}, services that bind \code{pprof} only to \code{127.0.0.1:6060} become unreachable. In hardened clusters running a \code{default-deny-ingress} \code{NetworkPolicy}, you must add an explicit rule allowing TCP traffic on port \code{6060} sourced solely from \code{otel-profiler} pods --- never exposing that port through public \emph{Services} or \emph{Ingresses}.
+
+Two subtleties of the official \code{opentelemetry-collector} Helm chart (\code{0.171.0}) also warrant attention at this layer. First, setting \code{presets.profiling.enabled: true} \textbf{automatically appends} the \code{profiling} receiver to \code{service.pipelines.profiles.receivers} --- which can catch operators off guard when trying to temporarily disable eBPF by editing only \code{alternateConfig} without turning off the \emph{preset}~\cite{helmchart}. Second, when the chart is deployed via a Flux \code{HelmRelease} in \emph{cross-namespace} mode, the default pod label becomes \code{app.kubernetes.io/instance: <targetNamespace>-<name>} (rather than \code{<name>} alone), causing \code{NetworkPolicy} selectors that omit the prefix to silently drop scrapes. Finally, in local development with \code{kind} on Docker Desktop for macOS, the nested \emph{PID namespace} causes \code{ebpf-profiler} to fail its startup PID \emph{self-check}; in that environment, the companion lab (\code{lab/}) temporarily swaps the \code{profiling} receiver for a third \emph{sub-receiver} \code{pprof/cpu} targeting \code{/debug/pprof/profile?seconds=10}, keeping the rest of the pipeline identical to Linux production.
+
+\subsection{Collector Self-Telemetry: Volume and Cost Control}
+
+Observing the self-telemetry of \code{otel-profiler} and \code{otel-collector-gateway} under real traffic revealed two volume and cardinality behaviors that required deliberate tuning to keep observability backend costs in check:
+
+\begin{itemize}
+  \item \textbf{Internal collector \emph{trace} volume:} with \code{service.telemetry.traces} enabled unsampled on the profiler and gateway --- while application services run sampled (for example, $10\%$) --- we observed a disproportionate flood of internal collector \emph{spans} (\code{scraper/pprof}, \code{exporter/enqueue}, \code{ProfilesService/Export}) competing with business telemetry in the APM/Tracing backend. The engineering call to avoid runaway costs was to \textbf{omit \code{service.telemetry.traces}} on the collectors and monitor their health solely through \code{metrics} and \code{logs}.
+  \item \textbf{Cardinality in \code{metrics.views} on \code{v0.166.0}:} in \code{v0.166.0}, the OpenTelemetry Collector rejects \code{service.telemetry.metrics.views} unless \code{metrics.level} is set to \code{detailed} (an upstream limitation tracked in \texttt{opentelemetry-collector\#15121}, evolving toward composable \emph{views}~\cite{issue15121}). Enabling \code{detailed} on the node agent, however, unlocks per-target \code{http.client.*} histograms for every discovered \code{pprof} endpoint, driving up internal metric cardinality. The safe choice is to keep \code{metrics.level} low (\code{basic} or \code{normal}), suppress metrics from idle \emph{runtimes} at the source via \code{interpreters.<lang>.disabled: true}, and apply a \code{filter} processor at the gateway if further trimming is needed.
+\end{itemize}
+
+\subsection{Backend OTLP Transport: Mandatory gRPC Against HTTP Rejections}
+
+Although the OTLP specification defines both gRPC and HTTP/protobuf transports, not all backends treat the two with parity for the \code{profiles} signal. In practice, managed endpoints such as Grafana Cloud Profiles reject OTLP/HTTP requests with \textbf{HTTP \code{400}} when profiles carry integer attributes --- including \code{process.pid} emitted by \code{ebpf-profiler} --- while accepting the exact same payload cleanly over \textbf{OTLP/gRPC} (\code{otlp_grpc}). Standardizing both the node $\to$ gateway hop and the gateway $\to$ backend hop on OTLP/gRPC eliminates this divergence at the root.
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{9.5pt}
+\renewcommand{\arraystretch}{1.30}
+\begin{tabularx}{\textwidth}{@{} >{\centering\arraybackslash\bfseries}p{0.45cm} >{\raggedright\arraybackslash\bfseries}p{3.85cm} >{\raggedright\arraybackslash}p{5.65cm} >{\raggedright\arraybackslash}X @{}}
+\toprule
+\# & Limitation / Field Trap & Verified Root Cause & Recommended Mitigation \\
+\midrule
+1 & OTLP schema drift (\code{alpha}) & \code{profiles.proto} in \code{v1development} changes across \emph{minor releases}~\cite{otelspec} & Enable \code{--feature-gates=service.profilesSupport} and pin agent + gateway to the same release (e.g., \code{v0.166.0}) \\
+\addlinespace[5pt]
+2 & Connection leak \& masked errors in \code{pprofreceiver} & Up to \code{v0.162.0}, \code{HTTPClientScraper} never closed \code{resp.Body} and ignored \code{StatusCode} and \code{ctx}~\cite{pr52266} & Require \code{v0.166.0}+ (includes PR~\texttt{\#52266}) \\
+\addlinespace[5pt]
+3 & \code{mutex} / \code{block} collision on \code{contentions:*} & Both emit identical \code{PeriodType} and \code{SampleType} preserved by \code{ConvertPprofToProfiles}~\cite{semconv} & Collect \code{heap} + \code{goroutine} continuously; enable at most \emph{one} of \code{mutex} or \code{block} at a time \\
+\addlinespace[5pt]
+4 & \texttt{connection refused} / invalid URL on IPv6-only & Go~1.27 requires \code{[IPv6]} in URLs; binding \code{"0.0.0.0:6060"} opens \code{AF_INET} only & Use \code{joinHostPort(endpoint, 6060)} in \code{receiver_creator} and dual-stack \code{":6060"} bind in Go services \\
+\addlinespace[5pt]
+5 & Ephemeral PID errors \& idle eBPF maps & \texttt{profiling: \{\}} enables all 11 interpreters and hits an unload \emph{race} on short-lived processes & Set \code{filter_min_process_age: 5s} (in \code{prepare_trace}) and \code{interpreters.<lang>.disabled: true} \\
+\addlinespace[5pt]
+6 & Network blocks, Helm \emph{preset} \& \code{kind}/macOS & \code{default-deny} + Flux \code{<ns>-<name>} label; \code{presets.profiling} injects receiver; nested PID namespace on macOS & Add port \code{6060} \code{NetworkPolicy} matching the real label; use \code{pprof/cpu} in the macOS lab \\
+\addlinespace[5pt]
+7 & Self-telemetry volume \& cardinality & Unsampled \code{telemetry.traces} floods internal \emph{spans}; \code{metrics.views} requires \code{level: detailed} on \code{v0.166.0}~\cite{issue15121} & Cost call: omit \code{telemetry.traces} (keep \code{metrics} + \code{logs}); keep \code{metrics.level} low and filter via \code{interpreters} + gateway \code{filter} \\
+\addlinespace[5pt]
+8 & HTTP \code{400} on OTLP/HTTP export to backend & Backends like Grafana Cloud Profiles reject integer attributes (e.g., \code{process.pid}) over HTTP & Standardize on \textbf{OTLP/gRPC} (\code{otlp_grpc}) end to end \\
+\bottomrule
+\end{tabularx}
+\caption{Summary of the eight limitations and caveats found during lab validation and cluster rollout (\code{v0.166.0}), their technical root causes, and immediate mitigations.}
+\label{tab:limitations}
+\end{table*}
+
+\section*{Coda: The Value of Keeping Collection Open}
+
+The architecture laid out in this issue does not pretend that OpenTelemetry's fourth signal is finished maturing. The fact that \code{profiles} still requires a \emph{feature gate}, that \code{pprofreceiver} only recently landed essential HTTP client fixes, and that \code{mutex}/\code{block} still await semantic disambiguation makes it plain that genuine work remains on the road to \code{beta}. For teams operating ultra-critical environments with low tolerance for Collector version pinning --- or relying today on simultaneous frictionless \code{mutex} and \code{block} contention profiles --- keeping a mature dedicated \emph{scraper} in place while tracking the Profiling SIG remains a completely rational choice.
+
+What changes fundamentally in 2026 is that \textbf{you no longer have to choose between seeing Go memory today and preserving architectural independence tomorrow}. Decoupling open collection (a single OpenTelemetry DaemonSet speaking exclusively OTLP Profiles) from storage and visualization (open-source Pyroscope, Parca, or any compatible managed offering) is a structural long-term bet. Just as metrics, logs, and traces stopped requiring three separate agents per node once OpenTelemetry matured, unifying eBPF CPU sampling and \code{pprof} scraping inside one pipeline already lets Go applications expose nothing more than their standard \code{:6060} interface --- leaving the fleet ready for the day when eBPF itself, or \emph{runtimes} emitting native USDT probes, seamlessly close the final boundary between kernel and memory.
+
+\begin{thebibliography}{22}
+\footnotesize
+\raggedright
+\setlength{\itemsep}{0.22em}
+
+\bibitem{krohling}
+Kröhling, J.~P. \emph{How to Set Up OpenTelemetry Profiling on a Local Kubernetes Cluster}. OllyGarden Blog. \url{https://ollygarden.com/resources/blog/opentelemetry-profiling-on-a-local-kubernetes-cluster}.
+
+\bibitem{graham1982}
+Graham, S.~L., Kessler, P.~B. \& McKusick, M.~K. gprof: a call graph execution profiler. \emph{Proc. 1982 SIGPLAN Symp. Compiler Construction (SIGPLAN Notices)} \textbf{17}, 120--126 (1982).
+
+\bibitem{ren2010}
+Ren, G., Tune, E., Moseley, T., Shi, Y., Rus, S. \& Hundt, R. Google-Wide Profiling: a continuous profiling infrastructure for data centers. \emph{IEEE Micro} \textbf{30}(4), 65--79 (2010).
+
+\bibitem{pprof}
+Google / The Go Authors. \emph{pprof protocol specification (\texttt{proto/profile.proto})} and standard packages \texttt{runtime/pprof} and \texttt{net/http/pprof}. \url{https://github.com/google/pprof}.
+
+\bibitem{cox2011}
+Cox, R. \emph{Profiling Go Programs}. The Go Blog (June 2011; updated May 2013). \url{https://go.dev/blog/pprof}.
+
+\bibitem{gregg2016}
+Gregg, B. The flame graph. \emph{Commun. ACM} \textbf{59}(6), 48--57 (2016) (originally proposed in 2011).
+
+\bibitem{otep0212}
+OpenTelemetry Profiling SIG. \emph{OTEP 0212 --- Propose OpenTelemetry Profiling Vision}. \url{https://github.com/open-telemetry/oteps/blob/main/text/profiles/0212-profiling-vision.md}.
+
+\bibitem{otep0239}
+OpenTelemetry Profiling SIG. \emph{OTEP 0239 --- Profiles Data Format}. \url{https://github.com/open-telemetry/oteps/blob/main/text/profiles/0239-profiles-data-model.md}.
+
+\bibitem{otelspec}
+OpenTelemetry Specification. \emph{Profiles Signal (README, Data Format, Mappings, and Pprof Compatibility)}. \url{https://github.com/open-telemetry/opentelemetry-specification/tree/main/specification/profiles}.
+
+\bibitem{semconv}
+OpenTelemetry Semantic Conventions \& Collector Contrib. \emph{Profiles Attributes --- Compatibility with pprof} and \texttt{pkg/translator/pprof} translator. \url{https://github.com/open-telemetry/semantic-conventions/blob/main/docs/general/profiles.md}.
+
+\bibitem{proto610}
+OpenTelemetry Proto. \emph{PR \#610 --- \texttt{profiles: use single sample\_type per Profile}}. \url{https://github.com/open-telemetry/opentelemetry-proto/pull/610}.
+
+\bibitem{ebpfmem}
+Gerring, S., Violett, E., Savoire, N. \& Ghattas, N. \emph{Memory Profiling (\texttt{00003-memory-profiling})}, Design Doc, \texttt{opentelemetry-ebpf-profiler} (2026; PR~\texttt{\#1693}). \url{https://github.com/open-telemetry/opentelemetry-ebpf-profiler/tree/main/design-docs/00003-memory-profiling}.
+
+\bibitem{pr38275}
+OpenTelemetry Collector Contrib. \emph{PR \#38275 --- \texttt{[receiver/pprof] New pprof receiver}} (2025). \url{https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/38275}.
+
+\bibitem{pr45411}
+OpenTelemetry Collector Contrib. \emph{PR \#45411 --- \texttt{[pprofreceiver] add file scraper to read pprof files}} (2026). \url{https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/45411}.
+
+\bibitem{pr46781}
+OpenTelemetry Collector Contrib. \emph{PR \#46781 --- \texttt{[receiver/pprof] support HTTP remote endpoint and self-scraping}} (2026). \url{https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/46781}.
+
+\bibitem{pr46925}
+OpenTelemetry Collector Contrib. \emph{PR \#46925 --- \texttt{[receiver/pprof] promote to alpha}} (2026). \url{https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/46925}.
+
+\bibitem{pr46978}
+OpenTelemetry Collector Contrib. \emph{PR \#46978 --- \texttt{[receiver/receivercreator] add support for profiles signal}} (2026). \url{https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/46978}.
+
+\bibitem{pr48451}
+OpenTelemetry Collector Contrib. \emph{PR \#48451 --- \texttt{[receiver/pprofreceiver] Implement push mode}} (2026). \url{https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/48451}.
+
+\bibitem{pr49353}
+OpenTelemetry Collector Contrib. \emph{PR \#49353 --- \texttt{[receiver/pprof] set instrumentation scope name}} (2026). \url{https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/49353}.
+
+\bibitem{pr52266}
+OpenTelemetry Collector Contrib. \emph{PR \#52266 --- \texttt{[receiver/pprof] Check HTTP status, close body and honor context in HTTP scraper}} (2026). \url{https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/52266}.
+
+\bibitem{helmchart}
+OpenTelemetry Helm Charts. \emph{\texttt{opentelemetry-collector} chart (\texttt{v0.171.0}) --- \texttt{presets.profiling}}. \url{https://github.com/open-telemetry/opentelemetry-helm-charts/tree/main/charts/opentelemetry-collector}.
+
+\bibitem{issue15121}
+OpenTelemetry Collector. \emph{Issue \#15121 --- \texttt{Support per-metric internal telemetry level configuration}} (2026). \url{https://github.com/open-telemetry/opentelemetry-collector/issues/15121}.
+
+\end{thebibliography}
+
+\end{document}

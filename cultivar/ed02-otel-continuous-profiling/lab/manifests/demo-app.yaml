@@ -1,0 +1,27 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: go-worker-demo
+  namespace: apps
+  labels:
+    app.kubernetes.io/name: go-worker-demo
+    app.kubernetes.io/instance: go-worker-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: go-worker-demo
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: go-worker-demo
+        app.kubernetes.io/instance: go-worker-demo
+        profiling.otel.local/pprof: "true"
+    spec:
+      containers:
+        - name: go-worker-demo
+          image: demo-go-service:poc
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: pprof
+              containerPort: 6060

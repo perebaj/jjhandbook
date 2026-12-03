@@ -1,0 +1,90 @@
+# Reference Helm values for open-telemetry/opentelemetry-collector (v0.171.0)
+# combining eBPF CPU profiling + dynamic Kubernetes pprof discovery over OTLP Profiles.
+# Note: on macOS Docker Desktop kind (nested PID namespace), remove `profiling` from
+# receivers and enable `pprof/cpu` for local testing.
+fullnameOverride: otel-profiler
+mode: daemonset
+image:
+  repository: otel-profiler
+  tag: poc-0.166.0
+  pullPolicy: IfNotPresent
+command:
+  extraArgs:
+    - --feature-gates=service.profilesSupport
+presets:
+  profiling:
+    enabled: true
+  kubernetesAttributes:
+    enabled: true
+extraEnvs:
+  - name: DEPLOYMENT_ENVIRONMENT
+    value: local
+  - name: K8S_CLUSTER_NAME
+    value: local-kind
+alternateConfig:
+  extensions:
+    health_check:
+      endpoint: 0.0.0.0:13133
+    k8s_observer:
+      auth_type: serviceAccount
+      node: ${env:K8S_NODE_NAME}
+      observe_pods: true
+      namespaces:
+        - apps
+  receivers:
+    profiling: {}
+    receiver_creator/pprof:
+      watch_observers: [k8s_observer]
+      resource_attributes:
+        pod:
+          k8s.pod.name: "`name`"
+          k8s.pod.uid: "`uid`"
+          k8s.namespace.name: "`namespace`"
+          service.name: '`labels["app.kubernetes.io/name"]`'
+      receivers:
+        pprof/heap:
+          rule: type == "pod" && namespace == "apps" && labels["profiling.otel.local/pprof"] == "true"
+          config:
+            remote:
+              endpoint: 'http://`joinHostPort(endpoint, 6060)`/debug/pprof/heap'
+              collection_interval: 60s
+              initial_delay: 5s
+        pprof/goroutine:
+          rule: type == "pod" && namespace == "apps" && labels["profiling.otel.local/pprof"] == "true"
+          config:
+            remote:
+              endpoint: 'http://`joinHostPort(endpoint, 6060)`/debug/pprof/goroutine'
+              collection_interval: 60s
+              initial_delay: 10s
+  processors:
+    memory_limiter:
+      check_interval: 1s
+      limit_mib: 600
+      spike_limit_mib: 150
+    resource:
+      attributes:
+        - action: insert
+          key: deployment.environment.name
+          value: ${env:DEPLOYMENT_ENVIRONMENT}
+        - action: insert
+          key: k8s.cluster.name
+          value: ${env:K8S_CLUSTER_NAME}
+    filter/target_namespace:
+      error_mode: ignore
+      profile_conditions:
+        - resource.attributes["k8s.namespace.name"] != "apps"
+  exporters:
+    otlp_grpc/gateway:
+      endpoint: otel-collector-gateway.observability.svc.cluster.local:4317
+      tls:
+        insecure: true
+  service:
+    extensions: [health_check, k8s_observer]
+    telemetry:
+      metrics:
+        level: none
+    pipelines:
+      profiles:
+        receivers: [profiling, receiver_creator/pprof]
+        processors: [memory_limiter, k8s_attributes, resource, filter/target_namespace]
+        exporters: [otlp_grpc/gateway]
