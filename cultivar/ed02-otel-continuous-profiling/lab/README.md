@@ -1,29 +1,50 @@
-# Lab Reproduzível — Profiling Contínuo OTel (`v0.166.0`)
+# Reproducible Lab — 100% OpenTelemetry Continuous Profiling (`v0.166.0`)
 
-Este diretório preserva os artefatos da PoC validada em `kind` (2026-12-02) com:
-- OCB `v0.166.0` compilando `otel-profiler` (`ebpf-profiler v0.0.202645` + `k8sobserver` + `receivercreator` + `pprofreceiver`).
-- Aplicação Go de teste (`app/main.go`) gerando CPU, heap live, alocações contínuas, goroutines e contenção de mutex em `:6060/debug/pprof/`.
-- Pipeline `profiles` OTLP/gRPC via `otel-collector-gateway` entregando para `grafana/otel-lgtm` (Pyroscope `v2.4.4`).
+This directory contains the reproducible PoC artifacts validated on `kind` (2026-12-02) with:
 
-## Reprodução rápida em `kind`
+- **OCB `v0.166.0`** building `otel-profiler` (`ebpf-profiler v0.0.202645` + `k8sobserver` + `receivercreator` + `pprofreceiver`).
+- **Demo Go service (`app/main.go`)** generating CPU load, live heap retention, continuous allocations, goroutines, and mutex contention on `:6060/debug/pprof/`.
+- **OTLP/gRPC `profiles` pipeline** shipping profiles via `otel-collector-gateway` to `grafana/otel-lgtm` (Pyroscope `v2.4.4`).
+
+## Prerequisites
+
+- `docker`
+- `kind`
+- `kubectl`
+- `helm`
+
+## Quick Start
+
+Run `make` (or `make help`) to list all available targets, or spin up the full lab in one command:
 
 ```bash
-# 1. Criar cluster isolado e namespaces
-kind create cluster --name profiling-poc
-kubectl --context kind-profiling-poc create namespace apps
-kubectl --context kind-profiling-poc create namespace observability
-kubectl --context kind-profiling-poc create namespace observability-node
-
-# 2. Build das imagens locais
-docker build -t otel-profiler:poc-0.166.0 ./profiler
-docker build -t demo-go-service:poc ./app
-
-# 3. Importar imagens no kind (Docker Desktop containerd-safe)
-docker save --platform linux/arm64 demo-go-service:poc | docker exec -i profiling-poc-control-plane ctr --namespace=k8s.io images import -
-docker save --platform linux/arm64 otel-profiler:poc-0.166.0 | docker exec -i profiling-poc-control-plane ctr --namespace=k8s.io images import -
-
-# 4. Aplicar workloads (demo + otel-lgtm) e renderizar o Helm chart do Collector
-kubectl --context kind-profiling-poc apply -f ./manifests/lgtm.yaml -f ./manifests/demo-app.yaml
+make up
 ```
 
-> Nota: no Docker Desktop macOS, `kind` roda com PID namespace aninhado, fazendo o receiver `profiling` (eBPF) falhar no self-check de PID. No lab local de macOS, use apenas `receiver_creator/pprof` (incluindo `pprof/cpu`); em nodes Linux reais, habilite `profiling` (eBPF CPU) + `receiver_creator/pprof` (`heap` + `goroutine`).
+Or run each step individually:
+
+```bash
+make cluster           # Create the kind cluster and namespaces
+make build             # Build otel-profiler and demo-go-service images
+make load              # Import local images into the kind node (containerd-safe)
+make deploy-workloads  # Apply otel-lgtm and go-worker-demo manifests
+make deploy-profiler   # Install otel-profiler via Helm (v0.171.0)
+```
+
+Check pod status and open Grafana (`http://localhost:3000`) / Pyroscope (`http://localhost:4040`):
+
+```bash
+make status
+make port-forward
+```
+
+Tear down the cluster when done:
+
+```bash
+make down
+```
+
+## Notes
+
+- **macOS Docker Desktop (`kind`):** `kind` runs inside a nested PID namespace on macOS, which causes the `profiling` (eBPF) receiver to fail its startup PID self-check. For local macOS testing, remove `profiling` from `manifests/collector-values.yaml` (and disable `presets.profiling.enabled`) and add a `pprof/cpu` sub-receiver under `receiver_creator/pprof`. On real Linux nodes, keep `profiling` (eBPF CPU) + `receiver_creator/pprof` (`heap` + `goroutine`).
+- **Gateway vs. direct LGTM:** `manifests/collector-values.yaml` preserves the two-tier reference endpoint (`otel-collector-gateway.observability.svc.cluster.local:4317`). To send directly to `otel-lgtm` in a single-tier local test, point `exporters.otlp_grpc/gateway.endpoint` to `otel-lgtm.observability.svc.cluster.local:4317`.
