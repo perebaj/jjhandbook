@@ -1,0 +1,176 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=1.65cm,top=1.95cm,bottom=1.9cm,columnsep=0.68cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage[colorlinks=true,linkcolor=ollyforest,urlcolor=ollysprout,citecolor=ollysprout]{hyperref}
+
+% Paleta editorial inspirada no Design System da OllyGarden (adaptada para papel/revista)
+\definecolor{ollyforest}{HTML}{00280E}
+\definecolor{ollysprout}{HTML}{0B7A33}
+\definecolor{ollyrule}{HTML}{C7D3C9}
+\definecolor{ollymuted}{HTML}{4A594E}
+
+\captionsetup{font={footnotesize},labelfont={bf,color=ollyforest}}
+
+% Cabecalho e rodape
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\textcolor{ollyforest}{\textbf{A mem\'oria aproximada dos fluxos infinitos}}}
+\fancyhead[R]{\footnotesize\textcolor{ollymuted}{Jonathan Silva \,$\cdot$\, Novembro de 2026}}
+\fancyfoot[C]{\footnotesize\textcolor{ollymuted}{\thepage}}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{ollyrule}\leaders\hrule height \headrulewidth\hfill}}
+
+% Formatacao das secoes estilo Nature / Pesquisa FAPESP
+\titleformat{\section}
+  {\large\bfseries\color{ollyforest}}
+  {\Roman{section}.}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.15em}{0.42em}
+
+\begin{document}
+\thispagestyle{plain}
+
+\twocolumn[
+  \begin{@twocolumnfalse}
+    \noindent{\small\bfseries\textcolor{ollyforest}{KubeCon + CloudNativeCon Europe 2027}} {\footnotesize\textcolor{ollymuted}{\,$\cdot$\, Observability Day \hfill Novembro de 2026}}\par
+    \vspace{0.35em}
+    \noindent{\color{ollyforest}\rule{\textwidth}{1.2pt}}\par
+    \vspace{0.85em}
+    {\fontsize{21}{25}\selectfont\bfseries\textcolor{ollyforest}{A mem\'oria aproximada dos fluxos infinitos}\par}
+    \vspace{0.55em}
+    {\normalsize\itshape\textcolor{ollymuted}{Concebidas a partir de 1970 para contornar limites f\'isicos de hardware --- de computadores de voo da NASA a roteadores de backbone ---, cinco fam\'ilias de estruturas de dados probabil\'isticas permitem auditar fluxos cont\'inuos de telemetria em Go trocando a certeza aritm\'etica por margens de erro rigorosamente controladas.}\par}
+    \vspace{0.65em}
+    {\small\textbf{\textcolor{ollyforest}{Por Jonathan Silva}} \textcolor{ollymuted}{\,$\cdot$\, 21 de novembro de 2026}}\par
+    \vspace{0.75em}
+    \noindent{\color{ollyrule}\rule{\textwidth}{0.6pt}}\par
+    \vspace{1.1em}
+  \end{@twocolumnfalse}
+]
+
+\noindent Em julho de 1970, o cientista da computa\c{c}\~ao Burton H. Bloom, ent\~ao pesquisador da Computer Usage Company, em Massachusetts, publicou um artigo de cinco p\'aginas sobre um problema prosaico de editora\c{c}\~ao eletr\^onica: separar s\'ilabas em um dicion\'ario de 500 mil palavras da l\'ingua inglesa usando computadores cuja mem\'oria principal de n\'ucleo magn\'etico era medida em poucos kilobytes~\cite{bloom1970}. Cerca de 90\% do vocabul\'ario obedecia a regras simples de hifeniza\c{c}\~ao, mas as 50 mil exce\c{c}\~oes restantes precisavam ser consultadas em discos lentos. Manter um \'indice exato dessas exce\c{c}\~oes em mem\'oria era invi\'avel; consultar o disco a cada palavra paralisava o sistema. A sa\'ida encontrada por Bloom exigiu abandonar um pressuposto at\'e ent\~ao tratado como intoc\'avel na computa\c{c}\~ao --- o de que uma estrutura de dados jamais pode errar --- em favor do que ele chamou de \emph{erros admiss\'iveis}.
+
+Mais de meio s\'eculo depois, os discos magn\'eticos deram lugar a sistemas distribu\'idos que emitem continuamente milh\~oes de \emph{spans}, registros de log e pontos de m\'etricas no padr\~ao OpenTelemetry (OTLP). Como discutido em \href{https://ollygarden.com/resources/blog/your-agents-trust-your-telemetry}{\emph{Your agents trust your telemetry. Should they?}}, engenheiros e agentes aut\^onomos de IA leem esses sinais de forma literal: quando um identificador de \emph{span} pai se perde entre dois microsservi\c{c}os, quando falta severidade em um log ou quando um atributo explode uma m\'etrica em milh\~oes de s\'eries temporais, diagn\'osticos automatizados tiram conclus\~oes erradas em sil\^encio. Auditar a qualidade dessa telemetria em tempo real imp\~oe, por\'em, um paradoxo f\'isico id\^entico ao de 1970: o auditor n\~ao pode gastar mais mem\'oria RAM contando eventos do que as pr\'oprias aplica\c{c}\~oes monitoradas.
+
+Para quem programa no dia a dia, a resposta intuitiva para contar itens ou verificar se algo j\'a apareceu \'e uma tabela de dispers\~ao (\emph{hash map}) ou uma consulta de contagem distinta no banco de dados. O obst\'aculo \'e que cole\c{c}\~oes exatas crescem de maneira linear, $O(N)$, com a quantidade de chaves distintas. Em um fluxo cont\'inuo de telemetria, onde identificadores de requisi\c{c}\~oes, URLs e mensagens de erro chegam sem limite superior, qualquer estrutura exata caminha inevitavelmente para o esgotamento de mem\'oria ou para pausas severas do coletor de lixo (\emph{garbage collector}, ou GC) em linguagens como Go.
+
+\'E nesse ponto que entram os algoritmos de \emph{streaming} e as estruturas de dados probabil\'isticas. Em vez de guardar cada registro original, essas estruturas mant\^em um resumo matem\'atico compacto (\emph{sketch}) que responde a perguntas amplas usando mem\'oria fixa. O pre\c{c}o dessa economia \'e aceitar uma margem de erro conhecida de antem\~ao --- mas com uma propriedade decisiva: \textbf{o erro s\'o acontece para um dos lados}. Um filtro de Bloom, por exemplo, pode achar por engano que j\'a viu um item in\'edito, mas quando afirma que \emph{nunca} viu algo, a resposta \'e 100\% exata; um Count-Min Sketch pode contar ocorr\^encias a mais, jamais a menos. Na auditoria de telemetria, saber de que lado o algoritmo erra muda tudo, porque as duas falhas poss\'iveis t\^em custos muito diferentes: deixar passar um caso lim\'itrofe em uma janela de cinco minutos custa pouco, j\'a que um defeito estrutural de instrumenta\c{c}\~ao continua ativo e ser\'a capturado na janela seguinte; por outro lado, disparar um alerta falso para um servi\c{c}o saud\'avel faz a equipe perder tempo investigando um fantasma e destr\'oi a confian\c{c}a na plataforma. Escolhendo estruturas cujo \'unico erro poss\'ivel \'e adiar um aviso duvidoso --- sem jamais inventar um problema inexistente ---, poucos kilobytes vigiam fluxos que derrubariam gigabytes de tabelas exatas (Tabela~\ref{tab:overview}).
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.28}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash\bfseries}p{2.8cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{2.8cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{2.7cm} >{\raggedright\arraybackslash}X @{}}
+\toprule
+Pergunta no fluxo & Estrutura & Motiva\c{c}\~ao original & Espa\c{c}o t\'ipico & Dire\c{c}\~ao do erro & Detec\c{c}\~oes em telemetria \\
+\midrule
+``Eu j\'a vi este item antes?'' & Filtro de Bloom~\cite{bloom1970} & Hifeniza\c{c}\~ao de 500 mil palavras (1970) & $\approx 10$~bits/item (a 1\% de erro) & S\'o falsos positivos; \textbf{zero} falsos negativos & \href{https://docs.ollygarden.com/docs/insights/catalog/orphaned-spans/}{Orphaned Spans} e \href{https://docs.ollygarden.com/docs/insights/catalog/stale-debug-log-in-production/}{Stale Debug Log} \\
+``Quantas vezes este item apareceu?'' & Count-Min Sketch~\cite{cormode2005} & SRAM de roteadores IP em gigabits/s (2005) & Matriz $d \times w$ (KB a poucos MB) & S\'o superestima\c{c}\~ao ($\hat{c} \ge c$); \textbf{zero} subcontagem & \href{https://docs.ollygarden.com/docs/insights/catalog/excessive-metric-datapoint-rate/}{Excessive Datapoint Rate}, \href{https://docs.ollygarden.com/docs/insights/catalog/noisy-service-internal-spans/}{Noisy Service} e \href{https://docs.ollygarden.com/docs/insights/catalog/suspicious-pii-leakage/}{PII Leakage} \\
+``Quantos itens distintos passaram?'' & HyperLogLog~\cite{flajolet2007} & Otimizadores SQL (1985) e \emph{worms} de rede (2007) & $2^p$ bytes (4~KB a 16~KB) & Sim\'etrica ($\pm 1{,}04/\sqrt{m}$); unilateral com $3\sigma$ & \href{https://docs.ollygarden.com/docs/insights/catalog/high-cardinality-metric-attribute/}{High-Cardinality Metric} e raz\~ao de duplica\c{c}\~ao \\
+``Quais itens dominam o tr\'afego?'' & Misra-Gries~\cite{misra1982} e Space-Saving~\cite{metwally2005} & Voto em computadores de voo (1982) e cliques web (2005) & $O(k)$ entradas (32 a 100 slots) & Misra-Gries n\~ao superestima; Space-Saving n\~ao subestima & \href{https://docs.ollygarden.com/docs/insights/catalog/log-storm/}{Log Storm} e ranking das rotas HTTP mais volumosas \\
+``Qual a cardinalidade e quem \'e o culpado?'' & Hash Halving: BJKST~\cite{bjkst2002} e CVM~\cite{cvm2022,knuth2023} & Ensino de gradua\c{c}\~ao e contagem de \emph{Hamlet} (2022) & 0~B nos fluxos calmos; teto de $B$ amostras & N\~ao viesada ($\mathbb{E}[\hat{N}] = N$) com teto fixo & \href{https://docs.ollygarden.com/docs/insights/catalog/high-cardinality-metric-attribute/}{High-Cardinality Metric} com colapso \emph{leave-one-out} \\
+\bottomrule
+\end{tabularx}
+\caption{Cinco perguntas recorrentes sobre fluxos ilimitados de dados, os problemas pr\'aticos que originaram cada fam\'ilia algor\'itmica e os desvios de instrumenta\c{c}\~ao OpenTelemetry isolados em produ\c{c}\~ao.}
+\label{tab:overview}
+\end{table*}
+
+\section{``Eu j\'a vi este item antes?'' --- O filtro de Bloom (1970)}
+
+A pergunta mais elementar diante de uma sequ\^encia de eventos \'e um teste de pertin\^encia a um conjunto: saber se um identificador rec\'em-chegado j\'a esteve ali minutos ou dias atr\'as. Em uma tabela de hash tradicional, o custo de mem\'oria depende do tamanho da pr\'opria chave, pois \'e preciso armazen\'a-la bit a bit para desempatar colis\~oes. Na proposta de Burton Bloom em 1970, as chaves s\~ao inteiramente descartadas~\cite{bloom1970}. Resta apenas um vetor de $m$ bits iniciados em zero e $k$ posi\c{c}\~oes calculadas por fun\c{c}\~oes de dispers\~ao (\emph{hash}) independentes.
+
+A mec\^anica equivale a carimbar coordenadas em uma folha quadriculada. Quando um elemento \'e inserido, calculam-se suas $k$ posi\c{c}\~oes no vetor e ligam-se os bits correspondentes para \texttt{1}. Quando outro elemento \'e consultado mais tarde, verificam-se exatamente as mesmas $k$ posi\c{c}\~oes: se \textbf{qualquer} uma delas estiver em \texttt{0}, h\'a certeza absoluta de que aquele item jamais foi inserido. Se todas estiverem em \texttt{1}, o elemento provavelmente esteve l\'a --- embora exista uma pequena probabilidade $\varepsilon$ de que outros itens anteriores, por coincid\^encia combinada, tenham acendido exatamente aqueles mesmos bits. A demonstra\c{c}\~ao not\'avel de Bloom foi provar que o espa\c{c}o \'otimo depende apenas da taxa de falso positivo tolerada ($\approx -1{,}44 \log_2 \varepsilon$ bits por elemento inserido), e nunca do tamanho do objeto original: cerca de 10~bits bastam para representar uma chave de qualquer comprimento com menos de 1\% de falsos positivos.
+
+Em rastreamento distribu\'ido (\emph{distributed tracing}), essa certeza absoluta quando a resposta \'e negativa resolve um problema cl\'assico sem exigir bancos de dados intermedi\'arios: a detec\c{c}\~ao de \href{https://docs.ollygarden.com/docs/insights/catalog/orphaned-spans/}{\textbf{Orphaned Spans}} --- \emph{spans} filhos cujo identificador de pai aponta para um \emph{span} que nunca chegou, sinalizando quebra de propaga\c{c}\~ao de contexto ou perda seletiva na amostragem. Abordagens convencionais tentam remontar cada \emph{trace} completo em um armazenamento externo e agendar temporizadores por requisi\c{c}\~ao, acoplando o consumo de mem\'oria ao volume de \emph{traces} abertos.
+
+Com filtros de Bloom, a necessidade de guardar \emph{traces} desaparece. Como um filtro de Bloom n\~ao permite apagar itens individuais --- voltar um bit para \texttt{0} poderia corromper outro \emph{span} que usa aquela mesma posi\c{c}\~ao ---, o descarte de dados antigos \'e feito fatiando o tempo em \textbf{seis filtros independentes de cinco minutos} (25 minutos garantidos de hist\'orico): cada \emph{span} recebido grava seu par de identificadores de \emph{trace} e \emph{span} (24~bytes no protocolo OTLP) no filtro atual, as leituras consultam os seis em paralelo e, a cada cinco minutos, o filtro mais antigo \'e zerado por completo e reutilizado. Refer\^encias a pais ainda n\~ao vistos aguardam cinco minutos em uma fila indexada por segundo e fazem uma \'unica pergunta ao conjunto ao amadurecer: \emph{``este pai apareceu?''}.
+
+Note o alinhamento entre a matem\'atica de 1970 e a seguran\c{c}a operacional: dimensionados para 40 mil \emph{spans} por segundo com taxa de falso positivo de $0{,}1\%$, \textbf{os seis filtros somados ocupam cerca de 120~MB pr\'e-alocados} (20~MB por janela) em Go, sem pressionar o coletor de lixo. Como um filtro de Bloom jamais produz falsos negativos, um pai que de fato chegou nunca ser\'a acusado de ausente. Na hip\'otese rara do $0{,}1\%$ de colis\~ao, o filtro responde que um pai ausente apareceu --- perdoando silenciosamente um \'orf\~ao em mil, que voltar\'a a se manifestar nas requisi\c{c}\~oes seguintes daquela mesma rota quebrada, sem jamais fabricar um alarme falso. A mesma propriedade sustenta janelas longas na detec\c{c}\~ao de \href{https://docs.ollygarden.com/docs/insights/catalog/stale-debug-log-in-production/}{\textbf{Stale Debug Log in Production}}, confrontando impress\~oes digitais de logs \texttt{DEBUG} emitidos hoje em produ\c{c}\~ao contra filtros di\'arios de 14 dias atr\'as para localizar depura\c{c}\~oes esquecidas ativas ap\'os um incidente.
+
+\section{``Quantas vezes este item apareceu?'' --- O Count-Min Sketch (2005)}
+
+Saber se algo j\'a passou pelo sistema n\~ao basta quando o problema depende de \textbf{frequ\^encia}. No in\'icio dos anos 2000, S.~Muthukrishnan, ligado ao laborat\'orio de pesquisa da AT\&T, e Graham Cormode, no centro DIMACS da Universidade Rutgers, enfrentavam esse limite f\'isico nas placas de linha de roteadores de \emph{backbone} da internet, onde pacotes TCP/IP cruzavam o hardware a gigabits por segundo~\cite{cormode2005}. Com apenas poucos nanossegundos por pacote e alguns megabytes de mem\'oria est\'atica ultrarr\'apida (SRAM) no chip, era imposs\'ivel manter um contador por endere\c{c}o IP para flagrar ataques de nega\c{c}\~ao de servi\c{c}o ou ``fluxos elefantes''.
+
+At\'e ent\~ao, os resumos alg\'ebricos de fluxos exigiam espa\c{c}o proporcional a $1/\varepsilon^2$. Cormode e Muthukrishnan demonstraram em 2005 que uma estrutura consideravelmente mais direta atingia espa\c{c}o proporcional a $1/\varepsilon$: o \textbf{Count-Min Sketch}, formado apenas por uma matriz de contadores inteiros com $d$ linhas e $w$ colunas ($w = \lceil e/\varepsilon \rceil$, $d = \lceil \ln(1/\delta) \rceil$), onde cada linha possui sua pr\'opria fun\c{c}\~ao de \emph{hash} independente.
+
+Quando um item chega ao fluxo, ele incrementa um contador em cada uma das $d$ linhas. Na consulta, visitam-se as mesmas $d$ c\'elulas e devolve-se o \textbf{menor valor encontrado} entre elas --- da\'i o nome \emph{Count-Min}. Pelo princ\'ipio das gavetas, colis\~oes com outros itens s\'o podem \emph{somar} ru\'ido positivo \`as c\'elulas, nunca subtrair. Uma linha isolada pode colidir por azar com um fluxo intenso, mas a probabilidade de um item pacato colidir com gigantes simultaneamente em todas as $d$ linhas independentes cai de forma exponencial, tornando o m\'inimo um limite superior estreito ($\hat{c} \ge c$).
+
+Nos pipelines de telemetria em Go, o Count-Min Sketch cumpre dois pap\'eis complementares. O primeiro \'e atuar como \textbf{filtro de admiss\~ao} antes de estado exato. Para detectar \href{https://docs.ollygarden.com/docs/insights/catalog/excessive-metric-datapoint-rate/}{\textbf{Excessive Metric Datapoint Rate}} --- s\'eries que sustentam mais de $N$ pontos por minuto em janelas consecutivas, sendo $N$ um valor arbitr\'ario --- ou \href{https://docs.ollygarden.com/docs/insights/catalog/noisy-service-internal-spans/}{\textbf{Noisy Service (Internal Spans)}}, uma grade fixa de $4 \times 262.144$ contadores (4~MB por janela) absorve milh\~oes de s\'eries silenciosas; apenas aquelas cuja estimativa atinge metade do limiar s\~ao promovidas para uma tabela exata limitada, onde a confirma\c{c}\~ao final ocorre sem erro de aproxima\c{c}\~ao.
+
+O segundo papel protege a CPU na inspe\c{c}\~ao de \href{https://docs.ollygarden.com/docs/insights/catalog/suspicious-pii-leakage/}{\textbf{Suspicious PII Leakage}}. Executar express\~oes regulares e valida\c{c}\~oes de documentos em cada atributo OTLP \'e pesado quando atributos rotineiros de infraestrutura passam limpos bilh\~oes de vezes. Um Count-Min Sketch at\^omico sem bloqueio conta quantas vezes cada localiza\c{c}\~ao de atributo passou limpa: ap\'os 10 mil leituras seguras, a inspe\c{c}\~ao cai para amostragem de $1\%$, enquanto qualquer atributo suspeito entra em um conjunto exato verificado em $100\%$ das vezes.
+
+Essa aplica\c{c}\~ao exp\^os em produ\c{c}\~ao uma sutileza matem\'atica importante: derivar os quatro \'indices de linha a partir de um \'unico \emph{hash} de 64 bits combinando suas duas metades de forma linear faz dois itens que coincidam em apenas duas linhas coincidirem automaticamente nas quatro linhas inteiras, derrubando a resist\^encia contra colis\~ao total de $w^{-4}$ ($10^{-16}$) para $w^{-2}$ ($10^{-8}$). Pelo paradoxo do anivers\'ario, um atributo novo vazando dados pessoais poderia colidir nas quatro linhas com um atributo limpo popular e cair direto para $1\%$ de amostragem sem nunca ter sido inspecionado. Gerar uma chave de 128 bits com duas sementes independentes, dividida em quatro pistas disjuntas de 32 bits, restaura a independ\^encia real entre as linhas.
+
+\section{``Quantos itens distintos passaram?'' --- O HyperLogLog (2007)}
+
+Contar a frequ\^encia de um item espec\'ifico \'e bem diferente de estimar \textbf{quantos itens \'unicos} cruzaram o fluxo --- o problema da cardinalidade ($F_0$). Essa quest\~ao nasceu nos bancos de dados relacionais em 1985, quando Philippe Flajolet (INRIA) e G.~Nigel Martin (IBM) precisavam estimar quantos valores distintos existiam em uma coluna para planejar a ordem de jun\c{c}\~oes (\texttt{JOIN}) sem ordenar tabelas inteiras em fita ou disco. Nos anos 2000, o mesmo c\'alculo ganhou urg\^encia na seguran\c{c}a da internet para flagrar \emph{worms} como o \emph{SQL Slammer}: enquanto um download volumoso troca milh\~oes de pacotes com \emph{um \'unico} servidor, uma m\'aquina infectada dispara pacotes para centenas de milhares de destinos distintos em minutos.
+
+Em 2007, Flajolet, \'Eric Fusy, Olivier Gandouet e Fr\'ed\'eric Meunier levaram essa linhagem ao limite te\'orico com o \textbf{HyperLogLog}~\cite{flajolet2007}. A intui\c{c}\~ao parte de lan\c{c}amentos de moeda: nos bits uniformes de um bom \emph{hash}, um prefixo de $k$ zeros consecutivos (medido nos processadores modernos por uma \'unica instru\c{c}\~ao de m\'aquina) surge, em m\'edia, uma vez a cada $2^k$ elementos distintos --- e elementos repetidos geram sempre o mesmo \emph{hash}, sem alterar o m\'aximo. Para n\~ao depender da sorte de uma \'unica sequ\^encia, os primeiros $p$ bits do \emph{hash} distribuem o fluxo em $m = 2^p$ registradores independentes de 1~byte. Vers\~oes anteriores (\emph{LogLog}) combinavam esses registradores por m\'edia geom\'etrica, mas um \'unico \emph{hash} raro com 40 zeros distorcia a estimativa para cima, obrigando variantes como o \emph{SuperLogLog} a descartar os 30\% maiores registradores. O salto de 2007 foi adotar a \textbf{m\'edia harm\^onica} ($m / \sum_{j=1}^m 2^{-R_j}$): entrando pelo inverso da pot\^encia de dois, um \emph{outlier} extremo contribui apenas $2^{-40}$ e \'e amortecido naturalmente sem desperdi\c{c}ar dados. Com $m = 16.384$ registradores ($p = 14$, 16~KB), o erro padr\~ao relativo ($\mathrm{RSE} \approx 1{,}04/\sqrt{m}$) fica em $0{,}81\%$.
+
+Em fluxos OTLP, o HyperLogLog sustenta tanto a detec\c{c}\~ao de \href{https://docs.ollygarden.com/docs/insights/catalog/high-cardinality-metric-attribute/}{\textbf{High-Cardinality Metric Attribute}} --- quando r\'otulos ilimitados criam milhares de s\'eries --- quanto o c\'alculo de \textbf{raz\~oes de redund\^ancia} ($\text{total} / \text{distintos}$) para apontar coletores duplicados ou logs de acesso HTTP convers\'iveis em m\'etricas. Como o erro do HyperLogLog \'e \textbf{bilateral} (pode subestimar o denominador e inflar a raz\~ao), recupera-se a seguran\c{c}a unilateral inflando o denominador em tr\^es desvios-padr\~ao:
+\begin{equation*}
+  \frac{\text{total}}{\text{estimativa} \times (1 + 3 \cdot \mathrm{RSE})} \ge \text{limiar}
+\end{equation*}
+
+Em Go, operar milhares desses \emph{sketches} exige dois cuidados adicionais: recalcular a estimativa apenas em intervalos proporcionais \`a pr\'opria cardinalidade (evitando varrer 16.384 registradores sob \emph{mutex} a cada mensagem) e manter chaves de baixo volume em um conjunto exato de inteiros ($\approx 35$~bytes reais por entrada no runtime do Go) limitado por um or\c{c}amento global com histerese ($100\% \to 70\%$) que converte os maiores conjuntos para HyperLogLog antes de pressionar o cont\^einer.
+
+\section{``Quais itens espec\'ificos dominam o tr\'afego?'' --- Misra-Gries (1982) e Space-Saving (2005)}
+
+Tanto o Count-Min Sketch quanto o HyperLogLog destroem as chaves de entrada: nenhum deles consegue listar quais cinco mensagens causaram um pico. A resposta para reter os verdadeiros l\'ideres em mem\'oria fixa nasceu na avia\c{c}\~ao. Em 1980, engenheiros do SRI International projetavam para a NASA o computador de controle de voo tolerante a falhas SIFT, no qual processadores redundantes votavam nos comandos da aeronave; para provar formalmente que o sistema achava o voto majorit\'ario ($> N/2$) em uma passada, Robert Boyer e J~Strother Moore criaram em 1981 o algoritmo \texttt{MJRTY}. Pouco depois, na Universidade do Texas em Austin, Jayadev Misra assistiu a uma apresenta\c{c}\~ao da dupla e, com David Gries na Universidade Cornell, generalizou o m\'etodo em 1982 para encontrar todos os elementos que superam $N / (k + 1)$ usando apenas $k$ contadores~\cite{misra1982}.
+
+O mecanismo funciona por cancelamento m\'utuo: se o item j\'a est\'a na urna, incrementa-se seu cr\'edito; se h\'a vaga livre, ele entra com cr\'edito 1; se todas as $k$ vagas est\~ao ocupadas e chega um estranho, \textbf{desconta-se 1 cr\'edito de todos simultaneamente}, removendo os que zerarem. Cada desconto elimina $k + 1$ itens distintos de uma s\'o vez; como n\~ao cabem mais que $N/(k+1)$ grupos disjuntos desse tamanho em $N$ eventos, qualquer item acima dessa fra\c{c}\~ao sobrevive obrigatoriamente e jamais tem sua contagem superestimada. J\'a em 2005, motivados pela detec\c{c}\~ao de fraude de cliques em an\'uncios web na UC Santa Barbara, Ahmed Metwally, Divyakant Agrawal e Amr El Abbadi propuseram o \textbf{Space-Saving}~\cite{metwally2005}, que substitui apenas o menor slot $\min$ por $\min + 1$ (registrando $\text{erro} = \min$), garantindo zero subcontagem em distribui\c{c}\~oes Zipfianas.
+
+Essa propriedade evita falsos alarmes na detec\c{c}\~ao de \href{https://docs.ollygarden.com/docs/insights/catalog/log-storm/}{\textbf{Log Storm}} ($> 100$ logs id\^enticos por segundo). Um servi\c{c}o saud\'avel de alto tr\'afego emite milhares de logs com o mesmo molde estrutural (\texttt{"pedido <ID> conclu\'ido"}), onde cerca de $90\%$ das mensagens exatas ocorrem uma \'unica vez. Em uma tabela de menor-contagem ing\^enua, essa enxurrada de itens \'unicos expulsaria tempestades reais em forma\c{c}\~ao; no Misra-Gries ($k = 32$ vagas por molde estrutural), os itens frequentes resistem ao ru\'ido. O perfilamento em Go revelou ainda que a rota\c{c}\~ao constante desses $90\%$ de itens \'unicos fazia a aloca\c{c}\~ao de vetores temporais consumir $84\%$ do tempo de CPU --- resolvido ao reciclar os vetores removidos em uma lista livre interna com limpeza expl\'icita para o coletor de lixo.
+
+\section{``Qual a cardinalidade e quem \'e o culpado?'' --- Do BJKST (2002) ao CVM (2022--2023)}
+
+Por quase 40 anos ap\'os o trabalho de Flajolet e Martin, todos os algoritmos sublineares de cardinalidade dependiam de fam\'ilias alg\'ebricas de \emph{hashes} universais dif\'iceis de demonstrar em cursos introdut\'orios de gradua\c{c}\~ao. Incomodados com essa barreira pedag\'ogica, Sourav Chakraborty (ISI Calcut\'a), N.~V. Vinodchandran (Nebraska--Lincoln) e Kuldeep S. Meel (Universidade Nacional de Singapura) publicaram em 2022 um algoritmo baseado exclusivamente em sorteios de cara ou coroa~\cite{cvm2022}. Em 2023, Donald Knuth analisou o m\'etodo em Stanford --- ilustrando como contar as palavras distintas de \emph{Hamlet} com um bloco de notas min\'usculo --- e batizou-o de \textbf{algoritmo CVM}~\cite{knuth2023}: mant\^em-se at\'e $B$ elementos amostrados com probabilidade $p$; toda vez que o conjunto enche, descarta-se metade por cara ou coroa e reduz-se $p \leftarrow p/2$, estimando o total por $|\text{buffer}| / p$.
+
+Em sistemas de alta vaz\~ao, combinar essa intui\c{c}\~ao com a m\'ascara bin\'aria determin\'istica do algoritmo \textbf{BJKST} de Bar-Yossef e coautores (2002)~\cite{bjkst2002} dispensa sorteios aleat\'orios: uma m\'ascara de $s$ bits ret\'em apenas \emph{hashes} terminados em $s$ zeros (isto \'e, $p = 1/2^s$), tornando duplicatas naturalmente idempotentes; quando o conjunto ultrapassa o limite, basta acrescentar um bit \`a m\'ascara e descartar os elementos retidos cujo novo bit n\~ao seja zero.
+
+Na evolu\c{c}\~ao do detector de \href{https://docs.ollygarden.com/docs/insights/catalog/high-cardinality-metric-attribute/}{\textbf{High-Cardinality Metric Attribute}}, onde mais de $99\%$ das m\'etricas monitoradas s\~ao pequenas e n\~ao justificam pr\'e-alocar 16~KB de HyperLogLog cada, o aninhamento em pot\^encias de dois opera como uma \textbf{escada de port\~oes}. Toda m\'etrica come\c{c}a atr\'as de um port\~ao esparso de $1/256$: $99{,}6\%$ das m\'etricas de baixa cardinalidade nunca alocam sequer uma entrada em mem\'oria. M\'etricas que crescem estreitam o port\~ao sem perda para $1/16$ e voltam a alarg\'a-lo acima de $4.096$ amostras. Mais importante: manter pequenos conjuntos amostrais omitindo \emph{um atributo por vez} (\emph{leave-one-out collapse}) revela exatamente quantas s\'eries sumiriam ao remover a chave culpada --- superando em $1{,}63\times$ a velocidade do motor anterior em HyperLogLog.
+
+\section*{Coda: Sinfonia na mesma janela --- e quando a tabela exata vence}
+
+Em sistemas reais, essas estruturas comp\~oem-se dentro da mesma janela temporal. Ao avaliar se um fluxo intenso de logs de acesso HTTP deveria virar m\'etricas, uma \'unica janela de cinco minutos combina um \textbf{filtro de Bloom} (deduplicando reentregas sob or\c{c}amento at\^omico de bytes), dois \textbf{HyperLogLogs} com margem de $3\sigma$ (medindo se a compress\~ao em s\'eries supera $10:1$) e um rastreador \textbf{Space-Saving} (nomeando as cinco rotas mais custosas), alimentados por leitura direta dos bytes protobuf na rede (\emph{wire-format scanning}) em menos de $2\,\mu\text{s}$ por registro.
+
+Ainda assim, dominar esse repert\'orio inclui saber quando dispens\'a-lo: abaixo de alguns milhares de chaves naturalmente limitadas --- c\'odigos HTTP, m\'etodos gRPC ou regi\~oes de nuvem ---, um mapa de hash nativo continua imbat\'ivel em clareza, exatid\~ao e velocidade. Estruturas probabil\'isticas justificam sua exist\^encia onde o mundo externo recusa fronteiras: quando o fluxo passa uma \'unica vez e o engenheiro escolhe, por projeto, de que lado prefere errar.
+
+\begin{thebibliography}{9}
+\footnotesize
+\bibitem{bloom1970}
+Bloom, B.~H. Space/time trade-offs in hash coding with allowable errors. \emph{Commun. ACM} \textbf{13}, 422--426 (1970).
+
+\bibitem{cormode2005}
+Cormode, G. \& Muthukrishnan, S. An improved data stream summary: the count-min sketch and its applications. \emph{J. Algorithms} \textbf{55}, 58--75 (2005).
+
+\bibitem{flajolet2007}
+Flajolet, P., Fusy, \'E., Gandouet, O. \& Meunier, F. HyperLogLog: the analysis of a near-optimal cardinality estimation algorithm. \emph{DMTCS Proc. (AofA '07)} \textbf{AH}, 127--146 (2007).
+
+\bibitem{misra1982}
+Misra, J. \& Gries, D. Finding repeated elements. \emph{Sci. Comput. Program.} \textbf{2}, 143--152 (1982).
+
+\bibitem{metwally2005}
+Metwally, A., Agrawal, D. \& El~Abbadi, A. Efficient computation of frequent and top-k elements in data streams. \emph{Proc. ICDT}, LNCS \textbf{3363}, 398--412 (2005).
+
+\bibitem{bjkst2002}
+Bar-Yossef, Z., Jayram, T.~S., Kumar, R., Sivakumar, D. \& Trevisan, L. Counting distinct elements in a data stream. \emph{Proc. RANDOM}, LNCS \textbf{2483}, 1--10 (2002).
+
+\bibitem{cvm2022}
+Chakraborty, S., Vinodchandran, N.~V. \& Meel, K.~S. Distinct elements in streams: an algorithm for the (text) book. \emph{Proc. ESA}, LIPIcs \textbf{244}, 34:1--34:6 (2022).
+
+\bibitem{knuth2023}
+Knuth, D.~E. \emph{The CVM Algorithm for Estimating Distinct Elements in Streams}. Technical note, Stanford University (2023).
+\end{thebibliography}
+
+\end{document}
